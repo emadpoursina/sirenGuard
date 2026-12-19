@@ -205,7 +205,17 @@ function arm(options = {}) {
   }, getCancelWindowMs());
 }
 
-function cancel() {
+// cancel() drops whichever flow is in its cancel window. With an owner
+// ({ owner: kind }) it only drops a flow that was armed with that trigger
+// kind, so a pause (owner 'manual') or one trigger can never cancel a lock
+// another trigger armed (FR-009). Without an owner it cancels any flow, which
+// the floating button's Cancel still needs.
+function cancel(options) {
+  const owner =
+    options && typeof options === 'object' ? options.owner : undefined;
+  if (owner !== undefined && owner !== null && owner !== currentTriggerKind) {
+    return;
+  }
   if (
     cancelSuppressed ||
     escalated ||

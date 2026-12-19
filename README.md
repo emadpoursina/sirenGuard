@@ -29,6 +29,12 @@ one second per minute of pause (5 minutes → 5s, 30 minutes → 30s). Cmd+Q,
 Dock Quit, and tray Quit do not exit the app; use pause, or Force Quit if you
 really need the process gone.
 
+Each trigger has its own **Pause behavior** choice in Settings → Triggers:
+**Not pausable — keeps monitoring while paused** or **Pauseable — stops while
+paused**. Every trigger defaults to **Not pausable**, so starting a pause stops
+no trigger until you set one to Pauseable. A Pauseable trigger stops as soon as
+the pause starts and resumes (with a fresh delay) when the pause ends.
+
 ## Page-content scanning
 
 Settings → Triggers → Website-detection → **Scan page content** also locks

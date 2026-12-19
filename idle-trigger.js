@@ -1,6 +1,7 @@
 const { exec } = require('child_process');
 const lockOrchestration = require('./lock-orchestration');
 const { getIdleTrigger, isMonitoringPaused } = require('./store');
+const { isStoppedByPause } = require('./pause-behavior');
 
 const POLL_INTERVAL_MS = 5000;
 const IDLE_QUERY = 'ioreg -c IOHIDSystem -r -d 4';
@@ -28,13 +29,17 @@ function getIdleSeconds() {
   });
 }
 
+function dropPendingState() {
+  if (weArmed) {
+    lockOrchestration.cancel({ owner: 'idle' });
+    weArmed = false;
+  }
+}
+
 async function tick() {
   const config = getIdleTrigger();
-  if (!config || !config.enabled || isMonitoringPaused()) {
-    if (weArmed) {
-      lockOrchestration.cancel();
-      weArmed = false;
-    }
+  if (!config || !config.enabled || isStoppedByPause(config, isMonitoringPaused())) {
+    dropPendingState();
     return;
   }
 
@@ -54,9 +59,19 @@ async function tick() {
       weArmed = true;
     }
   } else if (weArmed) {
-    lockOrchestration.cancel();
+    lockOrchestration.cancel({ owner: 'idle' });
     weArmed = false;
   }
+}
+
+// Called by main.js when a pause starts. Returns at once unless this trigger
+// is stopped by the pause, so a Not-pausable trigger's lock is never touched.
+function onPauseStarted() {
+  const config = getIdleTrigger();
+  if (!isStoppedByPause(config, isMonitoringPaused())) {
+    return;
+  }
+  dropPendingState();
 }
 
 function start() {
@@ -77,4 +92,6 @@ function stop() {
 module.exports = {
   start,
   stop,
+  tick,
+  onPauseStarted,
 };

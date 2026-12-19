@@ -28,6 +28,13 @@ function initTriggersSection() {
         <label for="idle-threshold">Idle threshold (seconds)</label>
         <input id="idle-threshold" type="number" min="1" step="1" value="300" />
       </div>
+      <div class="field">
+        <label for="idle-pause-behavior">Pause behavior</label>
+        <select id="idle-pause-behavior">
+          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+          <option value="pauseable">Pauseable — stops while paused</option>
+        </select>
+      </div>
     </div>
 
     <div class="trigger-row" id="app-trigger-row">
@@ -44,6 +51,13 @@ function initTriggersSection() {
       <div class="field">
         <label for="app-delay">Delay (seconds)</label>
         <input id="app-delay" type="number" min="1" step="1" value="10" />
+      </div>
+      <div class="field">
+        <label for="app-pause-behavior">Pause behavior</label>
+        <select id="app-pause-behavior">
+          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+          <option value="pauseable">Pauseable — stops while paused</option>
+        </select>
       </div>
       <div class="flagged">
         <div class="flagged-head">
@@ -77,6 +91,13 @@ function initTriggersSection() {
       <div class="field">
         <label for="website-delay">Delay (seconds)</label>
         <input id="website-delay" type="number" min="1" step="1" value="10" />
+      </div>
+      <div class="field">
+        <label for="website-pause-behavior">Pause behavior</label>
+        <select id="website-pause-behavior">
+          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+          <option value="pauseable">Pauseable — stops while paused</option>
+        </select>
       </div>
       <div class="flagged">
         <div class="flagged-head">
@@ -192,6 +213,13 @@ function initTriggersSection() {
         <label for="guard-grace">Grace period (seconds, min 45)</label>
         <input id="guard-grace" type="number" min="45" step="5" value="90" />
       </div>
+      <div class="field">
+        <label for="guard-pause-behavior">Pause behavior</label>
+        <select id="guard-pause-behavior">
+          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+          <option value="pauseable">Pauseable — stops while paused</option>
+        </select>
+      </div>
       <p class="muted" id="guard-status">Extension status: checking…</p>
     </div>
 
@@ -200,8 +228,10 @@ function initTriggersSection() {
 
   const idleEnabled = document.getElementById('idle-enabled');
   const idleThreshold = document.getElementById('idle-threshold');
+  const idlePauseBehavior = document.getElementById('idle-pause-behavior');
   const appEnabled = document.getElementById('app-enabled');
   const appDelay = document.getElementById('app-delay');
+  const appPauseBehavior = document.getElementById('app-pause-behavior');
   const flaggedList = document.getElementById('flagged-list');
   const flaggedCount = document.getElementById('flagged-count');
   const runningAppsSelect = document.getElementById('running-apps-select');
@@ -211,6 +241,7 @@ function initTriggersSection() {
   const addManualBtn = document.getElementById('add-manual');
   const websiteEnabled = document.getElementById('website-enabled');
   const websiteDelay = document.getElementById('website-delay');
+  const websitePauseBehavior = document.getElementById('website-pause-behavior');
   const websiteTargetsList = document.getElementById('website-targets-list');
   const websiteTargetsCount = document.getElementById('website-targets-count');
   const websiteDomainInput = document.getElementById('website-domain-input');
@@ -222,6 +253,7 @@ function initTriggersSection() {
   const contentKeywordWeight = document.getElementById('content-keyword-weight');
   const guardEnabled = document.getElementById('guard-enabled');
   const guardGrace = document.getElementById('guard-grace');
+  const guardPauseBehavior = document.getElementById('guard-pause-behavior');
   const guardStatus = document.getElementById('guard-status');
 
   let flaggedApps = [];
@@ -235,6 +267,12 @@ function initTriggersSection() {
   function getTriggerEntry(triggers, id) {
     if (!Array.isArray(triggers)) return {};
     return triggers.find((t) => t.id === id) || {};
+  }
+
+  // Anything that is not exactly "pauseable" is shown and saved as Not
+  // pausable, so an unrecognized stored value reads back as the default.
+  function pauseBehaviorValue(raw) {
+    return raw === 'pauseable' ? 'pauseable' : 'not-pausable';
   }
 
   function renderFlagged() {
@@ -432,6 +470,7 @@ function initTriggersSection() {
           ...entry,
           enabled: idleEnabled.checked,
           thresholdSec: Number(idleThreshold.value) || 300,
+          pauseBehavior: pauseBehaviorValue(idlePauseBehavior.value),
         };
       }
       if (entry.id === 'app-detection') {
@@ -439,6 +478,7 @@ function initTriggersSection() {
           ...entry,
           enabled: appEnabled.checked,
           delaySec: Number(appDelay.value) || 10,
+          pauseBehavior: pauseBehaviorValue(appPauseBehavior.value),
           flaggedApps: flaggedApps.map((a) => ({
             name: a.name || undefined,
             bundleId: a.bundleId || undefined,
@@ -450,6 +490,7 @@ function initTriggersSection() {
           ...entry,
           enabled: websiteEnabled.checked,
           delaySec: Number(websiteDelay.value) || 10,
+          pauseBehavior: pauseBehaviorValue(websitePauseBehavior.value),
           targets: [...websiteTargets],
           contentEnabled: contentEnabled.checked,
           content: {
@@ -467,6 +508,7 @@ function initTriggersSection() {
         return {
           ...entry,
           enabled: guardEnabled.checked,
+          pauseBehavior: pauseBehaviorValue(guardPauseBehavior.value),
           graceSec: Math.min(300, Math.max(45, grace)),
         };
       }
@@ -483,8 +525,10 @@ function initTriggersSection() {
 
     idleEnabled.checked = Boolean(idle.enabled);
     idleThreshold.value = idle.thresholdSec != null ? idle.thresholdSec : 300;
+    idlePauseBehavior.value = pauseBehaviorValue(idle.pauseBehavior);
     appEnabled.checked = Boolean(appDetection.enabled);
     appDelay.value = appDetection.delaySec != null ? appDetection.delaySec : 10;
+    appPauseBehavior.value = pauseBehaviorValue(appDetection.pauseBehavior);
     flaggedApps = Array.isArray(appDetection.flaggedApps)
       ? appDetection.flaggedApps.map((a) => ({
           name: a.name,
@@ -495,6 +539,9 @@ function initTriggersSection() {
     websiteEnabled.checked = Boolean(websiteDetection.enabled);
     websiteDelay.value =
       websiteDetection.delaySec != null ? websiteDetection.delaySec : 10;
+    websitePauseBehavior.value = pauseBehaviorValue(
+      websiteDetection.pauseBehavior
+    );
     websiteTargets = Array.isArray(websiteDetection.targets)
       ? websiteDetection.targets.map((t) => String(t))
       : [];
@@ -521,6 +568,7 @@ function initTriggersSection() {
     const guard = getTriggerEntry(settings.triggers, 'extension-guard');
     guardEnabled.checked = Boolean(guard.enabled);
     guardGrace.value = guard.graceSec != null ? guard.graceSec : 90;
+    guardPauseBehavior.value = pauseBehaviorValue(guard.pauseBehavior);
     syncing = false;
   }
 
@@ -586,6 +634,9 @@ function initTriggersSection() {
   idleThreshold.addEventListener('change', () => {
     if (!syncing) persistTriggers();
   });
+  idlePauseBehavior.addEventListener('change', () => {
+    if (!syncing) persistTriggers();
+  });
   appEnabled.addEventListener('change', async () => {
     if (syncing) return;
     if (!appEnabled.checked) {
@@ -597,6 +648,9 @@ function initTriggersSection() {
   appDelay.addEventListener('change', () => {
     if (!syncing) persistTriggers();
   });
+  appPauseBehavior.addEventListener('change', () => {
+    if (!syncing) persistTriggers();
+  });
   websiteEnabled.addEventListener('change', async () => {
     if (syncing) return;
     if (!websiteEnabled.checked) {
@@ -606,6 +660,9 @@ function initTriggersSection() {
     await persistTriggers();
   });
   websiteDelay.addEventListener('change', () => {
+    if (!syncing) persistTriggers();
+  });
+  websitePauseBehavior.addEventListener('change', () => {
     if (!syncing) persistTriggers();
   });
   contentEnabled.addEventListener('change', async () => {
@@ -669,6 +726,9 @@ function initTriggersSection() {
     await persistTriggers();
   });
   guardGrace.addEventListener('change', () => {
+    if (!syncing) persistTriggers();
+  });
+  guardPauseBehavior.addEventListener('change', () => {
     if (!syncing) persistTriggers();
   });
   refreshGuardStatus();

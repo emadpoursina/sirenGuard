@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Each trigger has a **Pause behavior** setting in Settings → Triggers with two
+  modes: **Pauseable** (stops while a pause is active) and **Not pausable**
+  (keeps monitoring and can fire while paused). Every trigger defaults to Not
+  pausable, so starting a pause stops no trigger until one is set to Pauseable.
 
 ## [0.3.5] - 2026-12-11
 ### Fixed

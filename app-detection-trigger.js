@@ -2,6 +2,7 @@ const { exec } = require('child_process');
 const lockOrchestration = require('./lock-orchestration');
 const { getAppDetectionTrigger, isMonitoringPaused } = require('./store');
 const { isAppBlocked } = require('./app-consequence-action');
+const { isStoppedByPause } = require('./pause-behavior');
 
 const POLL_INTERVAL_MS = 5000;
 const NAME_QUERY =
@@ -52,14 +53,18 @@ function isFlagged(frontmost, flaggedApps) {
   });
 }
 
+function dropPendingState() {
+  if (weArmed) {
+    lockOrchestration.cancel({ owner: 'app' });
+    weArmed = false;
+  }
+  flaggedSinceMs = null;
+}
+
 async function tick() {
   const config = getAppDetectionTrigger();
-  if (!config || !config.enabled || isMonitoringPaused()) {
-    if (weArmed) {
-      lockOrchestration.cancel();
-      weArmed = false;
-    }
-    flaggedSinceMs = null;
+  if (!config || !config.enabled || isStoppedByPause(config, isMonitoringPaused())) {
+    dropPendingState();
     return;
   }
 
@@ -105,10 +110,21 @@ async function tick() {
   } else {
     flaggedSinceMs = null;
     if (weArmed) {
-      lockOrchestration.cancel();
+      lockOrchestration.cancel({ owner: 'app' });
       weArmed = false;
     }
   }
+}
+
+// Called by main.js when a pause starts. Returns at once unless this trigger
+// is stopped by the pause; then the running delay and its own lock are dropped
+// so the trigger resumes with a fresh delay after the pause.
+function onPauseStarted() {
+  const config = getAppDetectionTrigger();
+  if (!isStoppedByPause(config, isMonitoringPaused())) {
+    return;
+  }
+  dropPendingState();
 }
 
 function start() {
@@ -130,4 +146,6 @@ function stop() {
 module.exports = {
   start,
   stop,
+  tick,
+  onPauseStarted,
 };
