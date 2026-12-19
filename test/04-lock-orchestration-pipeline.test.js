@@ -2,6 +2,7 @@ import { test, expect, mock, beforeEach, afterEach } from 'bun:test';
 
 const overlayShows = [];
 const consequences = [];
+let overlayGate = null;
 const storePath = require.resolve('../store.js');
 const lockPath = require.resolve('../lock-orchestration.js');
 
@@ -21,12 +22,16 @@ function createStoreMock() {
 }
 
 let lock;
+let lockCount = 0;
 
 beforeEach(async () => {
   mock.restore();
   mock.module('../reminder-overlay.js', () => ({
     show: async (payload) => {
       overlayShows.push(payload);
+      if (overlayGate) {
+        await overlayGate;
+      }
     },
   }));
   mock.module('../app-consequence-action.js', () => ({
@@ -38,10 +43,13 @@ beforeEach(async () => {
     },
   }));
   mock.module('../website-consequence-action.js', () => ({
-    executeWebsiteConsequence: async (hostname, target) => {
+    executeWebsiteConsequence: async (hostname, target, deps) => {
       const entry = { kind: 'website', hostname };
       if (target !== undefined) {
         entry.target = target;
+      }
+      if (deps?.browser) {
+        entry.browser = deps.browser;
       }
       consequences.push(entry);
     },
@@ -53,10 +61,13 @@ beforeEach(async () => {
   }));
   mock.module('child_process', () => ({
     exec: (_cmd, cb) => cb(null),
+    execFile: (_file, _args, cb) => cb(null),
   }));
 
   overlayShows.length = 0;
   consequences.length = 0;
+  overlayGate = null;
+  lockCount = 0;
   delete require.cache[lockPath];
   require.cache[storePath] = {
     id: storePath,
@@ -65,7 +76,9 @@ beforeEach(async () => {
     exports: createStoreMock(),
   };
   lock = require('../lock-orchestration.js');
-  lock.lockScreen = () => {};
+  lock.lockScreen = () => {
+    lockCount += 1;
+  };
   lock.cancel();
   lock.resetEscalationForTests();
 });
@@ -79,6 +92,7 @@ test('manual arm shows reminder then locks screen', async () => {
   expect(lock.isArmed()).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(overlayShows.length).toBe(1);
+  expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
 });
 
@@ -90,6 +104,7 @@ test('automatic arm shows reminder then completes pipeline', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(overlayShows.length).toBe(1);
   expect(consequences[0]).toEqual({ kind: 'website', hostname: 'example.com' });
+  expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
 });
 
@@ -105,6 +120,15 @@ test('website consequence receives the matched path target', async () => {
     target: 'youtube.com/shorts',
   });
   expect(lock.isArmed()).toBe(false);
+});
+
+test('website consequence receives the browser reported by the extension', async () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'youtube.com', browser: 'Brave' },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(consequences[0].browser).toBe('Brave');
 });
 
 test('escalated automatic arm skips cancel window but still shows reminder', async () => {
@@ -128,6 +152,7 @@ test('cancel works during automatic cancel window', async () => {
   await new Promise((resolve) => setTimeout(resolve, 30));
   expect(overlayShows.length).toBe(0);
   expect(consequences.length).toBe(0);
+  expect(lockCount).toBe(0);
 });
 
 test('manual arm stays armed until cancel before timeout elapses', () => {
@@ -142,8 +167,32 @@ test('suppressCancel on automatic trigger completes pipeline', async () => {
   expect(lock.isArmed()).toBe(false);
   expect(overlayShows.length).toBe(1);
   expect(consequences[0]).toEqual({ kind: 'website', hostname: 'x.com' });
+  expect(lockCount).toBe(1);
 });
 
+
+test('consequence runs before reminder continue', async () => {
+  let releaseOverlay;
+  overlayGate = new Promise((resolve) => {
+    releaseOverlay = resolve;
+  });
+
+  lock.arm({
+    triggerKind: 'website',
+    suppressCancel: true,
+    context: { hostname: 'x.com' },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(consequences[0]).toEqual({ kind: 'website', hostname: 'x.com' });
+  expect(overlayShows.length).toBe(1);
+  expect(lockCount).toBe(0);
+  expect(lock.isArmed()).toBe(true);
+
+  releaseOverlay();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(lockCount).toBe(1);
+  expect(lock.isArmed()).toBe(false);
+});
 
 test('extension-guard arm quits the browser without a re-entry block', async () => {
   const browser = { name: 'Google Chrome', bundleId: 'com.google.Chrome' };
@@ -151,6 +200,102 @@ test('extension-guard arm quits the browser without a re-entry block', async () 
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(overlayShows.length).toBe(1);
   expect(consequences).toEqual([{ kind: 'quit', app: browser }]);
+  expect(lockCount).toBe(1);
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('runLock uses SACLockScreenImmediate instead of the screensaver', () => {
+  const calls = [];
+  lock.runLock(
+    (file, args, cb) => {
+      calls.push({ type: 'execFile', file, args });
+      cb(null);
+    },
+    (cmd, cb) => {
+      calls.push({ type: 'exec', cmd });
+      cb(null);
+    },
+  );
+  expect(calls).toEqual([
+    {
+      type: 'execFile',
+      file: '/usr/bin/python3',
+      args: [
+        '-c',
+        "import ctypes; ctypes.CDLL('/System/Library/PrivateFrameworks/login.framework/login').SACLockScreenImmediate()",
+      ],
+    },
+  ]);
+});
+
+test('a trigger cannot cancel a lock another trigger armed (FR-009)', () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'example.com' },
+  });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel({ owner: 'app' });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel({ owner: 'manual' });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel(); // clean up so no cancel-window timer outlives this test
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('a trigger cancels its own lock', () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'example.com' },
+  });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel({ owner: 'website' });
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('the owner-less cancel still cancels any cancellable flow', () => {
+  lock.arm({
+    triggerKind: 'extension-guard',
+    context: { app: { name: 'Google Chrome', bundleId: 'com.google.Chrome' } },
+  });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel();
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('pause start cancels a manual lock but never a trigger’s lock', () => {
+  lock.arm({ triggerKind: 'manual' });
+  expect(lock.isArmed()).toBe(true);
+  lock.cancel({ owner: 'manual' });
+  expect(lock.isArmed()).toBe(false);
+
+  lock.arm({
+    triggerKind: 'app',
+    context: { app: { name: 'Notes', bundleId: 'com.apple.Notes' } },
+  });
+  lock.cancel({ owner: 'manual' });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel(); // clean up so no cancel-window timer outlives this test
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('a lock whose owner does not match runs its full pipeline', async () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'example.com' },
+  });
+  lock.cancel({ owner: 'idle' });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(overlayShows.length).toBe(1);
+  expect(consequences).toEqual([
+    { kind: 'website', hostname: 'example.com' },
+  ]);
+  expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
 });
 

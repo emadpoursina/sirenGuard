@@ -7,6 +7,18 @@ const {
 
 const FRICTION_COUNTDOWN_SEC = 30;
 
+function countdownSecForAction(kind, payload = {}) {
+  if (kind !== 'pause-monitoring') {
+    return FRICTION_COUNTDOWN_SEC;
+  }
+  const minutes = Number(payload.minutes);
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    return FRICTION_COUNTDOWN_SEC;
+  }
+  // One wait-second per pause-minute, never longer than the full 30s gate.
+  return Math.min(FRICTION_COUNTDOWN_SEC, Math.max(1, Math.round(minutes)));
+}
+
 function describeAction(kind, payload = {}) {
   switch (kind) {
     case 'quit':
@@ -45,6 +57,7 @@ function showFrictionWindow(action) {
     minimizable: false,
     maximizable: false,
     alwaysOnTop: true,
+    skipTaskbar: true,
     frame: false,
     show: false,
     webPreferences: {
@@ -62,7 +75,7 @@ function showFrictionWindow(action) {
       win.webContents.send('friction:init', {
         kind: action.kind,
         title: describeAction(action.kind, action.payload),
-        countdownSec: FRICTION_COUNTDOWN_SEC,
+        countdownSec: countdownSecForAction(action.kind, action.payload),
         phraseRequired: Boolean(getConfirmationPhrase()),
         confirmationPhrase: getConfirmationPhrase(),
       });
@@ -144,6 +157,8 @@ function requestFriction(kind, payload = {}) {
 async function executeFrictionAction(action, helpers = {}) {
   if (action.kind === 'quit') {
     const { app } = require('electron');
+    const { allowQuit } = require('./quit-guard');
+    allowQuit();
     app.quit();
     return;
   }
@@ -174,5 +189,6 @@ module.exports = {
   requestFriction,
   executeFrictionAction,
   FRICTION_COUNTDOWN_SEC,
+  countdownSecForAction,
   describeAction,
 };

@@ -1,4 +1,4 @@
-const { exec } = require('child_process');
+const { exec, execFile } = require('child_process');
 const {
   getCancelWindowSeconds,
   getReminder,
@@ -13,7 +13,15 @@ const { executeIdleConsequence } = require('./idle-consequence-action');
 
 const DEFAULT_CANCEL_WINDOW_MS = 2000;
 const ARMED_EVENT = 'armed-state';
-const LOCK_COMMAND = 'open -a ScreenSaverEngine';
+const LOGIN_FRAMEWORK =
+  '/System/Library/PrivateFrameworks/login.framework/login';
+const PYTHON_LOCK =
+  "import ctypes; ctypes.CDLL('" +
+  LOGIN_FRAMEWORK +
+  "').SACLockScreenImmediate()";
+const KEYSTROKE_LOCK =
+  'osascript -e \'tell application "System Events" to keystroke "q" using {control down, command down}\'';
+const SAVER_LOCK = 'open -a ScreenSaverEngine';
 
 let target = null;
 let timer = null;
@@ -38,12 +46,30 @@ function clearTimer() {
   }
 }
 
-function lockScreen() {
-  exec(LOCK_COMMAND, (err) => {
-    if (err) {
-      console.error('siren-guard: lock failed', err.message);
+function runLock(execFileFn = execFile, execFn = exec) {
+  // ScreenSaverEngine is a saver, not a lock — mouse movement dismisses it
+  // unless "Require password immediately" is on. SACLockScreenImmediate is
+  // the loginwindow lock (same as Control-Command-Q) and still exists on
+  // macOS 26 after CGSession was removed.
+  execFileFn('/usr/bin/python3', ['-c', PYTHON_LOCK], (pyErr) => {
+    if (!pyErr) {
+      return;
     }
+    execFn(KEYSTROKE_LOCK, (osaErr) => {
+      if (!osaErr) {
+        return;
+      }
+      execFn(SAVER_LOCK, (err) => {
+        if (err) {
+          console.error('siren-guard: lock failed', err.message);
+        }
+      });
+    });
   });
+}
+
+function lockScreen() {
+  runLock();
 }
 
 function getCancelWindowMs() {
@@ -83,7 +109,9 @@ async function runConsequence(triggerKind, context) {
     return;
   }
   if (triggerKind === 'website') {
-    await executeWebsiteConsequence(context?.hostname, context?.target);
+    await executeWebsiteConsequence(context?.hostname, context?.target, {
+      browser: context?.browser,
+    });
     return;
   }
   if (triggerKind === 'extension-guard') {
@@ -95,9 +123,6 @@ async function runConsequence(triggerKind, context) {
   if (triggerKind === 'idle') {
     await executeIdleConsequence();
     return;
-  }
-  if (triggerKind === 'manual') {
-    module.exports.lockScreen();
   }
 }
 
@@ -116,6 +141,16 @@ async function startAutomaticPipeline(token) {
     return;
   }
 
+  const triggerKind = currentTriggerKind;
+  const context = currentContext;
+
+  phase = 'action';
+  const consequencePromise = runConsequence(triggerKind, context).catch(
+    (err) => {
+      console.error('siren-guard: consequence action failed', err.message);
+    },
+  );
+
   phase = 'reminder';
   try {
     await reminderOverlay.show(buildReminderPayload());
@@ -123,21 +158,17 @@ async function startAutomaticPipeline(token) {
     console.error('siren-guard: reminder overlay failed', err.message);
   }
 
-  if (token !== runToken || phase !== 'reminder') {
+  if (token !== runToken) {
     return;
   }
 
-  phase = 'action';
-  try {
-    await runConsequence(currentTriggerKind, currentContext);
-  } catch (err) {
-    console.error('siren-guard: consequence action failed', err.message);
-  }
+  await consequencePromise;
 
   if (token !== runToken) {
     return;
   }
 
+  module.exports.lockScreen();
   finishFlow();
 }
 
@@ -220,5 +251,6 @@ module.exports = {
   cancel,
   isArmed,
   lockScreen,
+  runLock,
   resetEscalationForTests,
 };

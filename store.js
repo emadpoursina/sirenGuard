@@ -9,7 +9,7 @@ const {
 } = require('./siren-guard-extension/content-match');
 const { NOT_PAUSABLE } = require('./pause-behavior');
 
-const RE_ENTRY_BLOCK_SEC = 5 * 60;
+const RE_ENTRY_BLOCK_SEC = 15 * 60;
 const ESCALATION_WINDOW_SEC = 15 * 60;
 const MIN_WATCH_SEC = 10;
 const PAUSE_OPTIONS_MIN = [5, 10, 15, 20, 30];
@@ -40,7 +40,10 @@ function defaultExtensionGuardTrigger() {
     enabled: false,
     pauseBehavior: NOT_PAUSABLE,
     graceSec: 90,
-    browsers: [{ name: 'Google Chrome', bundleId: 'com.google.Chrome' }],
+    browsers: [
+      { name: 'Google Chrome', bundleId: 'com.google.Chrome' },
+      { name: 'Brave Browser', bundleId: 'com.brave.Browser' },
+    ],
   };
 }
 

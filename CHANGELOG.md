@@ -7,9 +7,46 @@
 - Reminder Skip no longer stays disabled forever when an overlay `VideoView` never fires completion: Skip also unlocks after `minWatchSec` for videos, not only when the clip ends.
 
 ### Added
+- Each trigger has a **Pause behavior** setting in Settings → Triggers with two
+  modes: **Pauseable** (stops while a pause is active) and **Not pausable**
+  (keeps monitoring and can fire while paused). Every trigger defaults to Not
+  pausable, so starting a pause stops no trigger until one is set to Pauseable.
 - Android companion (Kotlin, sideload only) under `android/`: pairs with the Mac by LAN IP/hostname + 32-character code, keeps the last snapshot offline, detects flagged Android packages through Usage Access and Chrome URLs through Accessibility, then shows the reminder overlay, sends Home and starts a five-minute re-entry block. Pause (5/10/15/20/30 minutes) and Quit use the snapshot confirmation phrase plus the 30-second countdown. No Device Admin, cloud, Firefox or Play Store.
 - Mac Android LAN pairing: Settings → General shows/regenerates the pairing code, toggles the separate LAN listen and lists IPv4 hints. The listen defaults to port **45118** and requires `Authorization: Bearer <pairingSecret>`; the browser extension keeps using the loopback service at `127.0.0.1:45117`.
 - Settings → Triggers → Flagged Android apps stores Android package identities separately from macOS bundle IDs. `bun test` covers the pairing server 401/200 contract and the loopback regression; Android JVM tests cover hostname-match parity, delay-then-fire and the five-minute block clock cap.
+
+## [0.3.5] - 2026-12-11
+### Fixed
+- Website triggers quit the browser the extension reports (Brave, Chrome, Edge, and others), instead of a hardcoded Chrome/Brave list.
+
+## [0.3.4] - 2026-12-11
+### Fixed
+- Website triggers also quit Brave Browser, not only Google Chrome.
+
+## [0.3.3] - 2026-12-11
+### Fixed
+- Website triggers close the matched Chrome tab before quitting Chrome, so the tab is gone and session restore cannot bring it back.
+- Chrome (and other flagged apps) are force-quit with `lsappinfo`/`killall` instead of AppleScript, which needs Automation permission the reminder overlay was covering.
+- The Mac locks the session (loginwindow) instead of starting a screensaver that mouse movement dismisses.
+
+## [0.3.2] - 2026-12-11
+### Changed
+- Browser extension talks to the desktop app at `http://127.0.0.1:45217` instead of a Caddy `*.localhost` hostname.
+
+## [0.3.1] - 2026-12-11
+### Fixed
+- Quit and re-entry block start when the trigger fires, not after Continue on the reminder.
+
+## [0.3.0] - 2026-12-11
+### Changed
+- After every trigger, the Mac locks once the reminder and consequence finish.
+- Website triggers quit Google Chrome instead of closing only the matched tab.
+- Re-entry block after a fall is 15 minutes (was 5).
+- Pause Monitoring friction wait scales with the pause: one second per minute, capped at 30s. Quit and other gates stay at 30s.
+- Graceful quit is blocked (Cmd+Q, Dock Quit, tray Quit). Pause Monitoring is the intended break. Force Quit or a terminal kill still stops the process.
+
+### Added
+- Spec Kit enrollment (`specify init` with Pi integration) so `/speckit-orchestrate` can run in this repo.
 - Page-content scanning for the Website-detection trigger (off by default). The extension scores each page against your keywords and locks when it matches; the page text stays in the browser. To limit false matches, one keyword is never enough (at least two different strong keywords plus a score threshold), body keywords count only when repeated 3+ times, keywords are whole-word, title/description/h1 hits count double, exclude words lower the score, and allowlisted sites are skipped. Adult-content self-labels (RTA label, `rating="adult"` meta) match on their own. Turning scanning off goes through the friction gate.
 - Browser extension: content script on all http(s) pages. Reload open tabs after updating the extension.
 

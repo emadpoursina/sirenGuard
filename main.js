@@ -46,6 +46,7 @@ const websiteDetectionTrigger = require('./website-detection-trigger');
 const websiteServer = require('./website-server');
 const pairingServer = require('./pairing-server');
 const frictionGate = require('./friction-gate');
+const quitGuard = require('./quit-guard');
 const reminderOverlay = require('./reminder-overlay');
 const extensionGuard = require('./extension-guard');
 
@@ -164,6 +165,7 @@ function createSettingsWindow() {
     minimizable: false,
     maximizable: false,
     show: false,
+    skipTaskbar: true,
     webPreferences: {
       preload: path.join(__dirname, 'settings-preload.js'),
       contextIsolation: true,
@@ -366,13 +368,6 @@ function buildTrayMenu() {
         }
         refreshTray();
         broadcastSettingsChanged();
-      },
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit',
-      click: () => {
-        frictionGate.requestFriction('quit');
       },
     },
   ]);
@@ -617,7 +612,41 @@ function registerIpcHandlers() {
   });
 }
 
+function installAppMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: app.name,
+        submenu: [
+          { role: 'about' },
+          { type: 'separator' },
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+        ],
+      },
+      { role: 'editMenu' },
+    ])
+  );
+}
+
+function allowProcessExit() {
+  quitGuard.allowQuit();
+  app.quit();
+}
+
+process.on('SIGINT', allowProcessExit);
+process.on('SIGTERM', allowProcessExit);
+
+app.on('before-quit', (event) => {
+  quitGuard.interceptBeforeQuit(event);
+});
+
 app.whenReady().then(() => {
+  installAppMenu();
+  if (app.dock) {
+    app.dock.hide();
+  }
   frictionGate.registerFrictionIpc(async (action) => {
     await frictionGate.executeFrictionAction(action, {
       setTriggerById,

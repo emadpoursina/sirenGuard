@@ -18,3 +18,7 @@ specs/*/evidence/
 docs/8. agents
 docs/2. ai-workflows
 
+# Spec Kit validation evidence (local/CI-only)
+specs/*/evidence.md
+specs/*/evidence/
+

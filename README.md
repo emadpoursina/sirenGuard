@@ -12,10 +12,28 @@ Flagged websites accept a hostname, an optional subdomain wildcard, and an optio
 - `*youtube.com/shorts` — only Shorts on youtube.com and its subdomains
 - `youtube.com/shorts*` — wildcard path match
 
+## After a trigger
+
+The consequence (close the matched tab then quit the browser that reported
+it / quit the flagged app / re-entry block) starts as soon as the lock
+pipeline starts.
+The reminder overlay still waits for Continue before the Mac locks the
+session. Flagged apps and sites stay blocked for 15 minutes; opening them
+again during that window skips the cancel delay.
+
 ## Pausing monitoring
 
 Tray → **Pause Monitoring** → 5 / 10 / 15 / 20 / 30 minutes. It needs the
-confirmation phrase (Settings → Reminder), like Quit.
+confirmation phrase (Settings → Reminder). The wait before you can confirm is
+one second per minute of pause (5 minutes → 5s, 30 minutes → 30s). Cmd+Q,
+Dock Quit, and tray Quit do not exit the app; use pause, or Force Quit if you
+really need the process gone.
+
+Each trigger has its own **Pause behavior** choice in Settings → Triggers:
+**Not pausable — keeps monitoring while paused** or **Pauseable — stops while
+paused**. Every trigger defaults to **Not pausable**, so starting a pause stops
+no trigger until you set one to Pauseable. A Pauseable trigger stops as soon as
+the pause starts and resumes (with a fresh delay) when the pause ends.
 
 ## Page-content scanning
 

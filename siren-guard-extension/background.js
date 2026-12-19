@@ -23,7 +23,7 @@ try {
   baseUrl = parsed.origin;
 } catch {
   console.error(
-    'siren-guard: set DESKTOP_APP_URL in siren-guard-extension/config.js (e.g. http://sirenguard.localhost)'
+    'siren-guard: set DESKTOP_APP_URL in siren-guard-extension/config.js (e.g. http://127.0.0.1:45217)'
   );
 }
 
@@ -232,6 +232,7 @@ async function sendMatch(hostname, url, target) {
     hostname,
     url,
     target: target || undefined,
+    browser: browserName(),
     timestamp: Date.now(),
   });
 }
@@ -257,30 +258,35 @@ async function pollCloseTabOnce() {
   if (!data.close || (!data.hostname && !data.target)) {
     return;
   }
-  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-  const tab = tabs[0];
-  if (!tab?.url || tab.url.startsWith('chrome://')) {
-    return;
-  }
-  let hostname;
-  try {
-    hostname = new URL(tab.url).hostname;
-  } catch {
-    return;
-  }
-  const matchesTarget = data.target
-    ? urlMatchesTarget(tab.url, data.target)
-    : false;
-  const matchesHostname =
-    Boolean(data.hostname) &&
-    (hostname === data.hostname || isMatched(tab.url));
-  if (matchesTarget || (!data.target && matchesHostname)) {
-    await chrome.tabs.remove(tab.id);
-    contentMatches.delete(tab.id);
-    if (matchedHostname === hostname) {
-      matchedHostname = null;
-      matchedTarget = null;
+  const tabs = await chrome.tabs.query({});
+  const ids = [];
+  for (const tab of tabs) {
+    if (!tab?.id || !tab.url || tab.url.startsWith('chrome://')) {
+      continue;
     }
+    let hostname;
+    try {
+      hostname = new URL(tab.url).hostname;
+    } catch {
+      continue;
+    }
+    const matchesTarget = data.target
+      ? urlMatchesTarget(tab.url, data.target)
+      : false;
+    const matchesHostname =
+      Boolean(data.hostname) &&
+      (hostname === data.hostname || isMatched(tab.url));
+    if (matchesTarget || (!data.target && matchesHostname)) {
+      ids.push(tab.id);
+      contentMatches.delete(tab.id);
+      if (matchedHostname === hostname) {
+        matchedHostname = null;
+        matchedTarget = null;
+      }
+    }
+  }
+  if (ids.length > 0) {
+    await chrome.tabs.remove(ids);
   }
 }
 
