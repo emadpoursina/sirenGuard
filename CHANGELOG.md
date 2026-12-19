@@ -1,11 +1,19 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- Status screen no longer stays on “Monitoring is off” after Start monitoring: the runtime flag is set before the foreground service binds.
+- Flagged Android apps that were stored with `name` instead of `displayName` keep their human label on the pairing snapshot.
+- Reminder Skip no longer stays disabled forever when an overlay `VideoView` never fires completion: Skip also unlocks after `minWatchSec` for videos, not only when the clip ends.
+
 ### Added
 - Each trigger has a **Pause behavior** setting in Settings → Triggers with two
   modes: **Pauseable** (stops while a pause is active) and **Not pausable**
   (keeps monitoring and can fire while paused). Every trigger defaults to Not
   pausable, so starting a pause stops no trigger until one is set to Pauseable.
+- Android companion (Kotlin, sideload only) under `android/`: pairs with the Mac by LAN IP/hostname + 32-character code, keeps the last snapshot offline, detects flagged Android packages through Usage Access and Chrome URLs through Accessibility, then shows the reminder overlay, sends Home and starts a five-minute re-entry block. Pause (5/10/15/20/30 minutes) and Quit use the snapshot confirmation phrase plus the 30-second countdown. No Device Admin, cloud, Firefox or Play Store.
+- Mac Android LAN pairing: Settings → General shows/regenerates the pairing code, toggles the separate LAN listen and lists IPv4 hints. The listen defaults to port **45118** and requires `Authorization: Bearer <pairingSecret>`; the browser extension keeps using the loopback service at `127.0.0.1:45117`.
+- Settings → Triggers → Flagged Android apps stores Android package identities separately from macOS bundle IDs. `bun test` covers the pairing server 401/200 contract and the loopback regression; Android JVM tests cover hostname-match parity, delay-then-fire and the five-minute block clock cap.
 
 ## [0.3.5] - 2026-12-11
 ### Fixed

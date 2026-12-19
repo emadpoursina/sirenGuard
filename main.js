@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { exec } = require('child_process');
 const {
   app,
@@ -32,6 +33,10 @@ const {
   getPausedUntil,
   startPause,
   clearPause,
+  getPairingLanEnabled,
+  getPairingLanPort,
+  getWebsiteServerPort,
+  regeneratePairingSecret,
 } = require('./store');
 const { pauseBehaviorChanges } = require('./pause-behavior');
 const lockOrchestration = require('./lock-orchestration');
@@ -39,6 +44,7 @@ const idleTrigger = require('./idle-trigger');
 const appDetectionTrigger = require('./app-detection-trigger');
 const websiteDetectionTrigger = require('./website-detection-trigger');
 const websiteServer = require('./website-server');
+const pairingServer = require('./pairing-server');
 const frictionGate = require('./friction-gate');
 const quitGuard = require('./quit-guard');
 const reminderOverlay = require('./reminder-overlay');
@@ -379,6 +385,24 @@ function createTray() {
   });
 }
 
+async function syncPairingServer() {
+  if (!getPairingLanEnabled()) {
+    pairingServer.stop();
+    return;
+  }
+  try {
+    await pairingServer.start();
+  } catch (err) {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `siren-guard: pairing-server port ${getPairingLanPort()} is already in use`
+      );
+      return;
+    }
+    console.error('siren-guard: pairing-server failed to start', err.message);
+  }
+}
+
 function broadcastSettingsChanged() {
   const settings = getAllSettings();
   [floatingWindow, settingsWindow].forEach((win) => {
@@ -432,10 +456,11 @@ function registerIpcHandlers() {
     };
   });
 
-  ipcMain.handle('settings:update', (_event, partial) => {
+  ipcMain.handle('settings:update', async (_event, partial) => {
     const before = getTriggerConfig();
     updateSettings(partial);
     applyPauseBehaviorChanges(before);
+    await syncPairingServer();
     broadcastSettingsChanged();
     return getAllSettings();
   });
@@ -452,11 +477,12 @@ function registerIpcHandlers() {
     return getAllSettings();
   });
 
-  ipcMain.handle('settings:reset', () => {
+  ipcMain.handle('settings:reset', async () => {
     const before = getTriggerConfig();
     resetSettings();
     migrateTriggersSchema();
     applyPauseBehaviorChanges(before);
+    await syncPairingServer();
     if (floatingWindow && !floatingWindow.isDestroyed()) {
       const position = getButtonPosition();
       floatingWindow.setPosition(position.x, position.y);
@@ -484,6 +510,29 @@ function registerIpcHandlers() {
     }
     broadcastSettingsChanged();
     return { applied: true, launchAtLogin: getLaunchAtLoginState() };
+  });
+
+  ipcMain.handle('settings:regenerate-pairing-secret', () => {
+    regeneratePairingSecret();
+    broadcastSettingsChanged();
+    return getAllSettings();
+  });
+
+  ipcMain.handle('pairing:network-info', () => {
+    const addresses = [];
+    const interfaces = os.networkInterfaces();
+    for (const [name, entries] of Object.entries(interfaces)) {
+      for (const entry of entries || []) {
+        if (entry.family === 'IPv4' && !entry.internal) {
+          addresses.push({ name, address: entry.address });
+        }
+      }
+    }
+    return {
+      addresses,
+      port: getPairingLanPort(),
+      extensionPort: getWebsiteServerPort(),
+    };
   });
 
   ipcMain.handle('settings:get-meta', () => {
@@ -617,6 +666,7 @@ app.whenReady().then(() => {
   websiteDetectionTrigger.start();
   websiteServer.start();
   websiteServer.setHeartbeatHandler(extensionGuard.recordHeartbeat);
+  syncPairingServer();
   extensionGuard.start();
   powerMonitor.on('resume', () => extensionGuard.onSystemResume());
   powerMonitor.on('unlock-screen', () => extensionGuard.onSystemResume());
@@ -644,6 +694,7 @@ app.on('will-quit', () => {
   appDetectionTrigger.stop();
   websiteDetectionTrigger.stop();
   websiteServer.stop();
+  pairingServer.stop();
   extensionGuard.stop();
   clearPauseTimers();
   reminderOverlay.destroyReminderWindow();
