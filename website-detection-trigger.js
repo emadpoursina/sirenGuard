@@ -4,6 +4,7 @@ const {
   isMonitoringPaused,
   RE_ENTRY_BLOCK_SEC,
 } = require('./store');
+const { isStoppedByPause } = require('./pause-behavior');
 const {
   createReEntryBlockRegistry,
   hostnameKey,
@@ -60,7 +61,7 @@ function clearArmDelayTimer() {
 
 function cancelArmedState() {
   if (weArmed) {
-    lockOrchestration.cancel();
+    lockOrchestration.cancel({ owner: 'website' });
     weArmed = false;
   }
 }
@@ -102,7 +103,7 @@ function websiteContext(hostname, target, browser) {
 
 function onSiteMatch(hostname, url, target, browser) {
   const config = getWebsiteDetectionTrigger();
-  if (isMonitoringPaused()) {
+  if (isStoppedByPause(config, isMonitoringPaused())) {
     pausedSite = { hostname, url, target, browser };
     resetMatchState();
     cancelArmedState();
@@ -156,7 +157,14 @@ function onSiteLeave() {
   cancelArmedState();
 }
 
+// Called by main.js when a pause starts, and when the mode changes to
+// Pauseable during a pause. Returns at once unless this trigger is stopped by
+// the pause, so a Not-pausable trigger's pending arm and lock are untouched.
 function onPauseStarted() {
+  const config = getWebsiteDetectionTrigger();
+  if (!isStoppedByPause(config, isMonitoringPaused())) {
+    return;
+  }
   // Stop a pending arm and remember the open site so it re-triggers later.
   if (matchedSinceMs !== null && matchedHostname) {
     pausedSite = {
@@ -170,8 +178,11 @@ function onPauseStarted() {
   cancelArmedState();
 }
 
+// Called by main.js when a pause ends, and when the mode changes to Not
+// pausable during a pause: the remembered site is reported again unless this
+// trigger would still be stopped right now.
 function onPauseEnded() {
-  if (!pausedSite || isMonitoringPaused()) {
+  if (!pausedSite || isStoppedByPause(getWebsiteDetectionTrigger(), isMonitoringPaused())) {
     return;
   }
   const { hostname, url, target, browser } = pausedSite;

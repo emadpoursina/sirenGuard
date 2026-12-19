@@ -4,6 +4,7 @@
 // browser is treated as unprotected and goes through the lock pipeline (which
 // ends by quitting that browser).
 const { exec: defaultExec } = require('child_process');
+const { isStoppedByPause, normalizePauseBehavior, PAUSEABLE } = require('./pause-behavior');
 
 const TICK_MS = 10 * 1000;
 const MIN_GRACE_SEC = 45;
@@ -74,7 +75,7 @@ function createExtensionGuard(deps = {}) {
 
   function disarm() {
     if (weArmed) {
-      lock.cancel();
+      lock.cancel({ owner: 'extension-guard' });
       weArmed = false;
     }
   }
@@ -101,7 +102,7 @@ function createExtensionGuard(deps = {}) {
     }
 
     const config = getConfig();
-    if (!config || !config.enabled || isPaused()) {
+    if (!config || !config.enabled || isStoppedByPause(config, isPaused())) {
       runningSince.clear();
       disarm();
       return;
@@ -147,9 +148,26 @@ function createExtensionGuard(deps = {}) {
     };
   }
 
+  // Called by main.js when a pause starts, and when the mode changes to
+  // Pauseable during a pause. Returns at once unless this guard is stopped by
+  // the pause; then the grace stretch and its own lock are dropped.
+  function onPauseStarted() {
+    const config = getConfig();
+    if (!isStoppedByPause(config, isPaused())) {
+      return;
+    }
+    runningSince.clear();
+    disarm();
+  }
+
+  // Called by main.js when a pause ends, and when the mode changes to Not
+  // pausable during a pause. Only a Pauseable guard gets a fresh grace period;
+  // a Not-pausable guard's grace period is never restarted (FR-007, FR-010).
   function onPauseEnded() {
-    // Give the extension a fresh window to check in after a pause.
-    restartGrace();
+    const config = getConfig();
+    if (normalizePauseBehavior(config?.pauseBehavior) === PAUSEABLE) {
+      restartGrace();
+    }
   }
 
   function onSystemResume() {
@@ -181,6 +199,7 @@ function createExtensionGuard(deps = {}) {
     tick,
     recordHeartbeat,
     getStatus,
+    onPauseStarted,
     onPauseEnded,
     onSystemResume,
   };
@@ -202,6 +221,7 @@ module.exports = {
   stop: () => getDefaultGuard().stop(),
   recordHeartbeat: (info) => getDefaultGuard().recordHeartbeat(info),
   getStatus: () => getDefaultGuard().getStatus(),
+  onPauseStarted: () => getDefaultGuard().onPauseStarted(),
   onPauseEnded: () => getDefaultGuard().onPauseEnded(),
   onSystemResume: () => getDefaultGuard().onSystemResume(),
 };

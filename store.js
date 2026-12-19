@@ -6,6 +6,7 @@ const {
   defaultContentRules,
   normalizeContentRules,
 } = require('./siren-guard-extension/content-match');
+const { NOT_PAUSABLE } = require('./pause-behavior');
 
 const RE_ENTRY_BLOCK_SEC = 15 * 60;
 const ESCALATION_WINDOW_SEC = 15 * 60;
@@ -34,6 +35,7 @@ function defaultExtensionGuardTrigger() {
     id: 'extension-guard',
     name: 'Extension-guard',
     enabled: false,
+    pauseBehavior: NOT_PAUSABLE,
     graceSec: 90,
     browsers: [
       { name: 'Google Chrome', bundleId: 'com.google.Chrome' },
@@ -48,12 +50,14 @@ function defaultTriggersArray() {
       id: 'idle',
       name: 'Idle-timer',
       enabled: false,
+      pauseBehavior: NOT_PAUSABLE,
       thresholdSec: 300,
     },
     {
       id: 'app-detection',
       name: 'App-detection',
       enabled: false,
+      pauseBehavior: NOT_PAUSABLE,
       delaySec: 10,
       flaggedApps: [],
     },
@@ -61,6 +65,7 @@ function defaultTriggersArray() {
       id: 'website-detection',
       name: 'Website-detection',
       enabled: false,
+      pauseBehavior: NOT_PAUSABLE,
       delaySec: 10,
       targets: [],
       contentEnabled: false,
@@ -418,6 +423,7 @@ function migrateTriggersSchema() {
         id: 'website-detection',
         name: 'Website-detection',
         enabled: false,
+        pauseBehavior: NOT_PAUSABLE,
         delaySec: 10,
         targets: [],
         contentEnabled: false,
@@ -458,12 +464,14 @@ function migrateTriggersSchema() {
           id: 'idle',
           name: 'Idle-timer',
           enabled: !!idle.enabled,
+          pauseBehavior: NOT_PAUSABLE,
           thresholdSec: Number(idle.thresholdSec) || 300,
         },
         {
           id: 'app-detection',
           name: 'App-detection',
           enabled: !!appDetection.enabled,
+          pauseBehavior: NOT_PAUSABLE,
           delaySec: Number(appDetection.delaySec) || 10,
           flaggedApps: Array.isArray(appDetection.flaggedApps)
             ? appDetection.flaggedApps
