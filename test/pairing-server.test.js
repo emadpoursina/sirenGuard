@@ -177,6 +177,56 @@ test('buildSnapshot keeps only Android packages, string targets and safe delays'
   expect(JSON.stringify(snapshot)).not.toContain('com.apple.Safari');
 });
 
+test('buildSnapshot carries both pause behavior fields, normalized, at schemaVersion 1 (FR-014)', () => {
+  const snapshot = pairingServer.buildSnapshot({
+    getAppDetectionTrigger: () => ({
+      enabled: true,
+      delaySec: 10,
+      pauseBehavior: 'pauseable',
+    }),
+    getWebsiteDetectionTrigger: () => ({
+      enabled: true,
+      delaySec: 10,
+      pauseBehavior: 'not-pausable',
+    }),
+    getFlaggedAndroidApps: () => [],
+    getReminder: () => ({
+      mediaType: null,
+      mediaPath: null,
+      caption: '',
+      minWatchSec: 10,
+    }),
+    getConfirmationPhrase: () => '',
+    getReminderMediaDir: () => '/tmp/siren-guard-test-media',
+  });
+  expect(snapshot.appDetectionPauseBehavior).toBe('pauseable');
+  expect(snapshot.websiteDetectionPauseBehavior).toBe('not-pausable');
+  // The Mac sends a normalized value even when the stored value is missing or
+  // unrecognized, and schemaVersion stays 1.
+  expect(snapshot.schemaVersion).toBe(1);
+
+  const legacy = pairingServer.buildSnapshot({
+    getAppDetectionTrigger: () => ({ enabled: true, delaySec: 10 }),
+    getWebsiteDetectionTrigger: () => ({
+      enabled: true,
+      delaySec: 10,
+      pauseBehavior: 'sometimes',
+    }),
+    getFlaggedAndroidApps: () => [],
+    getReminder: () => ({
+      mediaType: null,
+      mediaPath: null,
+      caption: '',
+      minWatchSec: 10,
+    }),
+    getConfirmationPhrase: () => '',
+    getReminderMediaDir: () => '/tmp/siren-guard-test-media',
+  });
+  expect(legacy.appDetectionPauseBehavior).toBe('not-pausable');
+  expect(legacy.websiteDetectionPauseBehavior).toBe('not-pausable');
+  expect(legacy.schemaVersion).toBe(1);
+});
+
 test('reminder media requires auth and returns raw bytes with content type', async () => {
   const unauthorized = await request('GET', '/v1/reminder-media');
   expect(unauthorized.status).toBe(401);

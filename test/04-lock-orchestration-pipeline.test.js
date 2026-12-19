@@ -153,3 +153,73 @@ test('extension-guard arm quits the browser without a re-entry block', async () 
   expect(consequences).toEqual([{ kind: 'quit', app: browser }]);
   expect(lock.isArmed()).toBe(false);
 });
+
+test('a trigger cannot cancel a lock another trigger armed (FR-009)', () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'example.com' },
+  });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel({ owner: 'app' });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel({ owner: 'manual' });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel(); // clean up so no cancel-window timer outlives this test
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('a trigger cancels its own lock', () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'example.com' },
+  });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel({ owner: 'website' });
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('the owner-less cancel still cancels any cancellable flow', () => {
+  lock.arm({
+    triggerKind: 'extension-guard',
+    context: { app: { name: 'Google Chrome', bundleId: 'com.google.Chrome' } },
+  });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel();
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('pause start cancels a manual lock but never a trigger’s lock', () => {
+  lock.arm({ triggerKind: 'manual' });
+  expect(lock.isArmed()).toBe(true);
+  lock.cancel({ owner: 'manual' });
+  expect(lock.isArmed()).toBe(false);
+
+  lock.arm({
+    triggerKind: 'app',
+    context: { app: { name: 'Notes', bundleId: 'com.apple.Notes' } },
+  });
+  lock.cancel({ owner: 'manual' });
+  expect(lock.isArmed()).toBe(true);
+
+  lock.cancel(); // clean up so no cancel-window timer outlives this test
+  expect(lock.isArmed()).toBe(false);
+});
+
+test('a lock whose owner does not match runs its full pipeline', async () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'example.com' },
+  });
+  lock.cancel({ owner: 'idle' });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(overlayShows.length).toBe(1);
+  expect(consequences).toEqual([
+    { kind: 'website', hostname: 'example.com' },
+  ]);
+  expect(lock.isArmed()).toBe(false);
+});

@@ -81,6 +81,8 @@ data class Snapshot(
     val websiteTargets: List<String> = emptyList(),
     val appDetectionEnabled: Boolean = false,
     val websiteDetectionEnabled: Boolean = false,
+    val appDetectionPauseBehavior: PauseBehavior = PauseBehavior.PAUSEABLE,
+    val websiteDetectionPauseBehavior: PauseBehavior = PauseBehavior.PAUSEABLE,
     val appDelaySec: Int = DEFAULT_DELAY_SEC,
     val websiteDelaySec: Int = DEFAULT_DELAY_SEC,
     val confirmationPhrase: String = "",
@@ -92,6 +94,14 @@ data class Snapshot(
         get() = confirmationPhrase.isNotEmpty()
 
     fun flaggedPackages(): Set<String> = androidApps.map { it.packageName }.toSet()
+
+    /** True while a phone pause is active and the app detector is Pauseable. */
+    fun appStoppedByPause(paused: Boolean): Boolean =
+        paused && appDetectionPauseBehavior == PauseBehavior.PAUSEABLE
+
+    /** True while a phone pause is active and the website detector is Pauseable. */
+    fun websiteStoppedByPause(paused: Boolean): Boolean =
+        paused && websiteDetectionPauseBehavior == PauseBehavior.PAUSEABLE
 
     fun toJson(): JSONObject {
         val apps = JSONArray()
@@ -113,6 +123,22 @@ data class Snapshot(
             .put("websiteTargets", targets)
             .put("appDetectionEnabled", appDetectionEnabled)
             .put("websiteDetectionEnabled", websiteDetectionEnabled)
+            .put(
+                "appDetectionPauseBehavior",
+                if (appDetectionPauseBehavior == PauseBehavior.NOT_PAUSABLE) {
+                    PauseBehavior.NOT_PAUSABLE_TEXT
+                } else {
+                    PauseBehavior.PAUSEABLE_TEXT
+                },
+            )
+            .put(
+                "websiteDetectionPauseBehavior",
+                if (websiteDetectionPauseBehavior == PauseBehavior.NOT_PAUSABLE) {
+                    PauseBehavior.NOT_PAUSABLE_TEXT
+                } else {
+                    PauseBehavior.PAUSEABLE_TEXT
+                },
+            )
             .put("appDelaySec", appDelaySec)
             .put("websiteDelaySec", websiteDelaySec)
             .put("confirmationPhrase", confirmationPhrase)
@@ -166,6 +192,20 @@ data class Snapshot(
                 websiteTargets = targets,
                 appDetectionEnabled = obj.optBoolean("appDetectionEnabled", false),
                 websiteDetectionEnabled = obj.optBoolean("websiteDetectionEnabled", false),
+                appDetectionPauseBehavior = PauseBehavior.fromSnapshot(
+                    if (obj.has("appDetectionPauseBehavior") && !obj.isNull("appDetectionPauseBehavior")) {
+                        obj.optString("appDetectionPauseBehavior")
+                    } else {
+                        null
+                    },
+                ),
+                websiteDetectionPauseBehavior = PauseBehavior.fromSnapshot(
+                    if (obj.has("websiteDetectionPauseBehavior") && !obj.isNull("websiteDetectionPauseBehavior")) {
+                        obj.optString("websiteDetectionPauseBehavior")
+                    } else {
+                        null
+                    },
+                ),
                 appDelaySec = normalizeDelay(obj.optInt("appDelaySec", 0)),
                 websiteDelaySec = normalizeDelay(obj.optInt("websiteDelaySec", 0)),
                 confirmationPhrase = obj.optString("confirmationPhrase", ""),

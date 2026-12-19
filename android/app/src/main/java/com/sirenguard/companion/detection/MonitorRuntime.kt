@@ -57,15 +57,21 @@ object MonitorRuntime {
     fun onForegroundPackage(packageName: String?, nowMs: Long = System.currentTimeMillis()) {
         if (!monitoringEnabled) return
         val context = appContext ?: return
-        if (pauseController?.isPaused(nowMs) == true) {
-            // Pause cancels pending fires for both detectors.
-            consequence.resetDelay()
-            return
-        }
+        val snapshot = store?.readSnapshot()
+        val paused = pauseController?.isPaused(nowMs) == true
 
         if (packageName != ChromeAccessibilityService.CHROME_PACKAGE) {
-            // Chrome is gone, so a pending website fire is cancelled.
+            // Chrome is gone, so a pending website fire is cancelled. This
+            // report comes before the pause check: Chrome leaving the
+            // foreground is not a pause event and holds for every mode.
             consequence.onSiteLeftForeground()
+        }
+
+        if (paused && (snapshot == null || snapshot.appStoppedByPause(true))) {
+            // Pauseable app detector (or no snapshot yet, which reads as
+            // Pauseable): stop and drop only its pending delay.
+            consequence.onAppLeftForeground()
+            return
         }
 
         if (packageName.isNullOrBlank() || packageName == context.packageName) {
@@ -73,7 +79,6 @@ object MonitorRuntime {
             return
         }
 
-        val snapshot = store?.readSnapshot()
         if (snapshot == null || !snapshot.appDetectionEnabled) {
             consequence.onAppLeftForeground()
             return
@@ -91,11 +96,14 @@ object MonitorRuntime {
 
     fun onChromeUrl(url: String?, nowMs: Long = System.currentTimeMillis()) {
         if (!monitoringEnabled) return
-        if (pauseController?.isPaused(nowMs) == true) {
+        val snapshot = store?.readSnapshot()
+        val paused = pauseController?.isPaused(nowMs) == true
+        if (paused && (snapshot == null || snapshot.websiteStoppedByPause(true))) {
+            // Pauseable website detector (or no snapshot yet, which reads as
+            // Pauseable): stop and drop only its pending fire.
             consequence.onSiteLeftForeground()
             return
         }
-        val snapshot = store?.readSnapshot()
         if (snapshot == null || !snapshot.websiteDetectionEnabled) {
             consequence.onSiteLeftForeground()
             return

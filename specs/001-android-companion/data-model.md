@@ -39,6 +39,8 @@ Persisted after HTTP 200. Used for all detection while Mac is gone.
 | `websiteTargets` | string[] | Same pattern language as Mac website targets. |
 | `appDetectionEnabled` | boolean | If false, Usage Access path does not fire. |
 | `websiteDetectionEnabled` | boolean | If false, Chrome path does not fire. |
+| `appDetectionPauseBehavior` | string (`pauseable` \| `not-pausable`) | Optional. Read with the companion rule: `NOT_PAUSABLE` only for the exact text `not-pausable`; anything else (absent, null, unknown) reads `PAUSEABLE`. Default `PAUSEABLE`, so a Mac app without the feature stops every detector during a phone pause. Written by `toJson()`, so the mode survives a companion restart. |
+| `websiteDetectionPauseBehavior` | string (`pauseable` \| `not-pausable`) | Optional. Same reading rule and default as `appDetectionPauseBehavior`. |
 | `appDelaySec` | number | From Mac app-detection `delaySec`; default 10 if unset/invalid. Must be > 0. |
 | `websiteDelaySec` | number | From Mac website-detection `delaySec`; default 10. Must be > 0. |
 | `reminder` | ReminderCopy | Caption + media metadata. |

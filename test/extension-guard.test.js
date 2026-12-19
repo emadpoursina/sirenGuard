@@ -27,14 +27,15 @@ beforeEach(() => {
     graceSec: 90,
     browsers: [{ name: 'Google Chrome', bundleId: 'com.google.Chrome' }],
   };
-  lockCalls = { arm: [], cancel: 0, armed: false };
+  lockCalls = { arm: [], cancel: 0, armed: false, owners: [] };
   lock = {
     arm: (opts) => {
       lockCalls.arm.push(opts);
       lockCalls.armed = true;
     },
-    cancel: () => {
+    cancel: (arg) => {
       lockCalls.cancel += 1;
+      lockCalls.owners.push(arg && arg.owner);
       lockCalls.armed = false;
     },
     isArmed: () => lockCalls.armed,
@@ -101,6 +102,7 @@ test('disabled or paused guard never triggers', async () => {
   expect(lockCalls.arm.length).toBe(0);
 
   config.enabled = true;
+  config.pauseBehavior = 'pauseable'; // the paused half names the behavior
   paused = true;
   guard = makeGuard();
   await advance(guard, 600_000);
@@ -136,4 +138,81 @@ test('re-arms after a cancelled lock once the grace period passes again', async 
   lock.cancel();
   await advance(guard, 100_000);
   expect(lockCalls.arm.length).toBe(2);
+});
+
+test('not-pausable guard fires after its grace period while a pause is active (US2 scenario 8)', async () => {
+  config.pauseBehavior = 'not-pausable';
+  paused = true;
+  const guard = makeGuard();
+  await guard.tick();
+  await advance(guard, 80_000);
+  expect(lockCalls.arm.length).toBe(0);
+  await advance(guard, 20_000);
+  expect(lockCalls.arm.length).toBe(1);
+  expect(lockCalls.arm[0].triggerKind).toBe('extension-guard');
+});
+
+test('onPauseStarted disarms a pauseable guard’s lock with its own owner', async () => {
+  config.pauseBehavior = 'pauseable';
+  const guard = makeGuard();
+  await guard.tick();
+  await advance(guard, 100_000);
+  expect(lockCalls.arm.length).toBe(1);
+  expect(lockCalls.armed).toBe(true);
+
+  paused = true;
+  guard.onPauseStarted();
+  expect(lockCalls.cancel).toBe(1);
+  expect(lockCalls.owners).toEqual(['extension-guard']);
+  expect(lockCalls.armed).toBe(false);
+});
+
+test('onPauseStarted leaves a not-pausable guard’s lock alone (FR-009)', async () => {
+  config.pauseBehavior = 'not-pausable';
+  const guard = makeGuard();
+  await guard.tick();
+  await advance(guard, 100_000);
+  expect(lockCalls.arm.length).toBe(1);
+
+  paused = true;
+  guard.onPauseStarted();
+  expect(lockCalls.cancel).toBe(0);
+  expect(lockCalls.armed).toBe(true);
+});
+
+test('onPauseEnded does not restart the grace period of a not-pausable guard (US5 scenario 4)', async () => {
+  config.pauseBehavior = 'not-pausable';
+  const guard = makeGuard();
+  await guard.tick(); // grace period starts at t0
+  paused = true;
+  await advance(guard, 80_000); // still evaluating: not pausable
+  expect(lockCalls.arm.length).toBe(0);
+  paused = false;
+  guard.onPauseEnded();
+  await advance(guard, 10_000); // t0+90: fires on the original schedule
+  expect(lockCalls.arm.length).toBe(1);
+});
+
+test('a pauseable guard gets a fresh grace period after the pause (FR-007)', async () => {
+  config.pauseBehavior = 'pauseable';
+  const guard = makeGuard();
+  await guard.tick(); // t0: runningSince starts
+  paused = true;
+  guard.onPauseStarted(); // stops the guard and clears runningSince
+  await advance(guard, 80_000);
+  expect(lockCalls.arm.length).toBe(0);
+
+  paused = false;
+  guard.onPauseEnded(); // restarts the grace period
+  await guard.tick(); // runningSince set again after the pause
+  await advance(guard, 80_000);
+  expect(lockCalls.arm.length).toBe(0); // the fresh window is not over yet
+  await advance(guard, 20_000);
+  expect(lockCalls.arm.length).toBe(1);
+});
+
+test('the module exports both pause handlers at module level', async () => {
+  const mod = await import('../extension-guard.js');
+  expect(typeof mod.onPauseStarted).toBe('function');
+  expect(typeof mod.onPauseEnded).toBe('function');
 });

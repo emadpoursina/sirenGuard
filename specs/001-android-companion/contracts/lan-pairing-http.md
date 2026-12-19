@@ -40,6 +40,8 @@ Auth required.
   "syncedAt": "2026-12-07T10:00:00.000Z",
   "appDetectionEnabled": true,
   "websiteDetectionEnabled": true,
+  "appDetectionPauseBehavior": "not-pausable",
+  "websiteDetectionPauseBehavior": "pauseable",
   "appDelaySec": 10,
   "websiteDelaySec": 10,
   "androidApps": [
@@ -65,6 +67,14 @@ Rules:
 - `websiteTargets` from existing website-detection targets (strings).
 - Delays from the corresponding Mac triggers; invalid → 10.
 - Enabled flags from those triggers’ `enabled` fields.
+- `appDetectionPauseBehavior` and `websiteDetectionPauseBehavior` are optional
+  additions from the corresponding Mac triggers’ `pauseBehavior`, normalized to
+  `"pauseable"` or `"not-pausable"` (a missing or unrecognized stored value is
+  sent as `"not-pausable"`). A Mac app without the feature omits both fields;
+  the companion then treats every detector it evaluates as Pauseable during a
+  phone pause. `schemaVersion` stays `1`. See
+  `specs/002-trigger-pause-modes/contracts/snapshot-pause-behavior.md` on the
+  feature branch.
 - Do **not** include page-content keyword objects.
 - If reminder video exists and size ≤ 16 MiB, `mediaKind` is `"video"`. If larger, prefer a still file if present (`"image"`), else `"none"`.
 - If reminder is a photo, `mediaKind` is `"image"` (same size cap).

@@ -22,6 +22,7 @@ const BIND = '0.0.0.0';
 const DEFAULT_PORT = 45118;
 const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const SCHEMA_VERSION = 1;
+const { normalizePauseBehavior } = require('./pause-behavior');
 const DEFAULT_DELAY_SEC = 10;
 
 const CONTENT_TYPES = {
@@ -223,6 +224,12 @@ function buildSnapshot(deps = {}) {
     syncedAt: new Date().toISOString(),
     appDetectionEnabled: Boolean(appTrigger.enabled),
     websiteDetectionEnabled: Boolean(websiteTrigger.enabled),
+    appDetectionPauseBehavior: normalizePauseBehavior(
+      appTrigger.pauseBehavior
+    ),
+    websiteDetectionPauseBehavior: normalizePauseBehavior(
+      websiteTrigger.pauseBehavior
+    ),
     appDelaySec: normalizeDelay(appTrigger.delaySec),
     websiteDelaySec: normalizeDelay(websiteTrigger.delaySec),
     androidApps: normalizeAndroidApps(getAndroidApps()),

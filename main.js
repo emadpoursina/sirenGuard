@@ -28,6 +28,7 @@ const {
   setReminder,
   setTriggerById,
   getTriggerById,
+  getTriggerConfig,
   PAUSE_OPTIONS_MIN,
   getPausedUntil,
   startPause,
@@ -37,6 +38,7 @@ const {
   getWebsiteServerPort,
   regeneratePairingSecret,
 } = require('./store');
+const { pauseBehaviorChanges } = require('./pause-behavior');
 const lockOrchestration = require('./lock-orchestration');
 const idleTrigger = require('./idle-trigger');
 const appDetectionTrigger = require('./app-detection-trigger');
@@ -275,9 +277,13 @@ function schedulePauseEnd() {
 }
 
 function onPauseStarted() {
+  idleTrigger.onPauseStarted();
+  appDetectionTrigger.onPauseStarted();
   websiteDetectionTrigger.onPauseStarted();
-  // Drop any lock still in its cancel window; later phases cannot be cancelled.
-  lockOrchestration.cancel();
+  extensionGuard.onPauseStarted();
+  // Drop any lock still in its cancel window; later phases cannot be
+  // cancelled. Only a lock this pause armed (owner 'manual') may be dropped.
+  lockOrchestration.cancel({ owner: 'manual' });
   schedulePauseEnd();
   refreshTray();
   broadcastSettingsChanged();
@@ -289,6 +295,38 @@ function onPauseEnded() {
   extensionGuard.onPauseEnded();
   refreshTray();
   broadcastSettingsChanged();
+}
+
+// The modules behind each trigger's pause handlers, by stored trigger id.
+const pauseHandlersByTriggerId = {
+  idle: idleTrigger,
+  'app-detection': appDetectionTrigger,
+  'website-detection': websiteDetectionTrigger,
+  'extension-guard': extensionGuard,
+};
+
+// Runs after the save in settings:update and settings:reset. While a pause is
+// active, a trigger that just became Pauseable stops at once and one that just
+// became Not pausable evaluates again (FR-012). With no pause active nothing
+// needs applying; the stored value alone takes effect at the next pause.
+function applyPauseBehaviorChanges(before) {
+  if (!getPausedUntil()) {
+    return;
+  }
+  const changes = pauseBehaviorChanges(before, getTriggerConfig());
+  changes.forEach(({ id, nowPauseable }) => {
+    const handlers = pauseHandlersByTriggerId[id];
+    if (!handlers) {
+      return;
+    }
+    if (nowPauseable) {
+      if (typeof handlers.onPauseStarted === 'function') {
+        handlers.onPauseStarted();
+      }
+    } else if (typeof handlers.onPauseEnded === 'function') {
+      handlers.onPauseEnded();
+    }
+  });
 }
 
 function disableLaunchAtLogin() {
@@ -424,7 +462,9 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('settings:update', async (_event, partial) => {
+    const before = getTriggerConfig();
     updateSettings(partial);
+    applyPauseBehaviorChanges(before);
     await syncPairingServer();
     broadcastSettingsChanged();
     return getAllSettings();
@@ -443,8 +483,10 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('settings:reset', async () => {
+    const before = getTriggerConfig();
     resetSettings();
     migrateTriggersSchema();
+    applyPauseBehaviorChanges(before);
     await syncPairingServer();
     if (floatingWindow && !floatingWindow.isDestroyed()) {
       const position = getButtonPosition();
