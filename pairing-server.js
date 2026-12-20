@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const DEFAULT_PAUSE_MINUTES = [5, 10, 15, 20, 30];
 const DEFAULT_MIN_WATCH_SEC = 10;
+const DEFAULT_BREATHING_WINDOW_SEC = 5;
 
 let storeModule = null;
 
@@ -218,6 +219,12 @@ function buildSnapshot(deps = {}) {
 
   const minWatchSec = Number(reminder.minWatchSec);
   const caption = typeof reminder.caption === 'string' ? reminder.caption : '';
+  // Same rule the store stores by (store.js), so a hand-edited config still
+  // yields a whole 1-30 on the wire (FR-007); schemaVersion stays 1.
+  const breathingWindowSec = getStore().normalizeBreathingWindowSec(
+    reminder.breathingWindowSec,
+    DEFAULT_BREATHING_WINDOW_SEC
+  );
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -242,6 +249,7 @@ function buildSnapshot(deps = {}) {
         Number.isFinite(minWatchSec) && minWatchSec > 0
           ? minWatchSec
           : deps.minWatchSec || DEFAULT_MIN_WATCH_SEC,
+      breathingWindowSec,
       mediaKind: media.kind,
       mediaContentType: media.contentType,
       mediaBytes: media.bytes,

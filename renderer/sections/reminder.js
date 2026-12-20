@@ -36,6 +36,13 @@ function initReminderSection() {
     </div>
 
     <div class="field">
+      <label for="reminder-breathing-window">Breathing window (seconds)</label>
+      <input id="reminder-breathing-window" type="number" min="1" max="30" step="1" />
+      <p id="reminder-breathing-window-error" class="muted error-text" hidden></p>
+      <p class="muted">A relapse on the phone waits this long (1–30 seconds, default 5) before the reminder appears.</p>
+    </div>
+
+    <div class="field">
       <span class="field-label">Override log</span>
       <ul id="override-log-list" class="flagged-list"></ul>
     </div>
@@ -52,10 +59,17 @@ function initReminderSection() {
   const safeAppManual = document.getElementById('safe-app-manual');
   const safeAppCurrent = document.getElementById('safe-app-current');
   const phraseInput = document.getElementById('confirmation-phrase');
+  const breathingInput = document.getElementById('reminder-breathing-window');
+  const breathingError = document.getElementById('reminder-breathing-window-error');
   const overrideLogList = document.getElementById('override-log-list');
 
   let syncing = false;
   let runningApps = [];
+  let lastValidBreathingWindow = 5;
+
+  function validBreathingWindow(value) {
+    return Number.isInteger(value) && value >= 1 && value <= 30;
+  }
 
   function renderOverrideLog(log) {
     overrideLogList.innerHTML = '';
@@ -123,6 +137,11 @@ function initReminderSection() {
     const reminder = settings.reminder || {};
     captionInput.value = reminder.caption || '';
     phraseInput.value = settings.confirmationPhrase || '';
+    lastValidBreathingWindow = validBreathingWindow(reminder.breathingWindowSec)
+      ? reminder.breathingWindowSec
+      : 5;
+    breathingInput.value = String(lastValidBreathingWindow);
+    breathingError.hidden = true;
     updateSafeAppLabel(settings.safeApp || {});
     renderOverrideLog(settings.overrideLog);
     renderPreview(reminder);
@@ -141,6 +160,24 @@ function initReminderSection() {
     await window.dashboard.updateSettings({
       confirmationPhrase: phraseInput.value,
     });
+  });
+
+  breathingInput.addEventListener('change', async () => {
+    if (syncing) return;
+    const value = breathingInput.value === '' ? NaN : Number(breathingInput.value);
+    if (validBreathingWindow(value)) {
+      breathingError.hidden = true;
+      lastValidBreathingWindow = value;
+      // Immediate save, like the caption; the shared saved indicator fires.
+      await window.dashboard.updateSettings({
+        reminder: { breathingWindowSec: value },
+      });
+      return;
+    }
+    // Refused: show why, revert to the last valid value, send nothing.
+    breathingError.textContent = 'Enter a whole number of seconds between 1 and 30.';
+    breathingError.hidden = false;
+    breathingInput.value = String(lastValidBreathingWindow);
   });
 
   safeAppApply.addEventListener('click', async () => {
