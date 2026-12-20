@@ -10,6 +10,13 @@ let mediaKind = 'none';
 let minWatchMet = false;
 let videoEnded = false;
 let completed = false;
+let clickRequirement = null;
+// Last Continue-button placement; persists across displays so a display's
+// first placement also differs from the previous display's last (US3 3.1).
+let lastPlacement = null;
+// One beep train for the overlay's whole active period (FR-008): started in
+// the onShow handler, stopped at the completing click.
+const beep = window.ReminderHarden.createBeepController();
 
 function clearCountdown() {
   if (countdownTimer) {
@@ -18,13 +25,36 @@ function clearCountdown() {
   }
 }
 
+function placeContinueButton() {
+  // Measure after unhiding so the real button size drives the bounds
+  // (FR-005); `lastPlacement` is passed as `previous` so a placement always
+  // differs from the one it replaced — across clicks and across displays.
+  const rect = continueBtn.getBoundingClientRect();
+  const placement = window.ReminderHarden.randomButtonPosition({
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+    buttonWidth: rect.width,
+    buttonHeight: rect.height,
+    previous: lastPlacement,
+  });
+  lastPlacement = placement;
+  continueBtn.style.left = `${placement.left}px`;
+  continueBtn.style.top = `${placement.top}px`;
+}
+
 function updateContinueState() {
   const canContinue =
     mediaKind === 'video' ? minWatchMet || videoEnded : minWatchMet;
+  const wasActive = !continueBtn.disabled;
   continueBtn.disabled = !canContinue;
   continueBtn.hidden = !canContinue;
   if (canContinue) {
     countdownEl.textContent = 'You can continue';
+    if (!wasActive) {
+      // The transition to active: the display's first randomized placement.
+      // Redundant calls while already active never re-randomize (FR-004).
+      placeContinueButton();
+    }
   }
 }
 
@@ -50,6 +80,9 @@ function finishOnce() {
   }
   completed = true;
   clearCountdown();
+  // The completing click ends the beep at the same instant the overlay
+  // closes — nothing sounds during the lock screen or after (SC-005).
+  beep.stop();
   window.reminderOverlay.complete();
 }
 
@@ -104,13 +137,23 @@ function renderMedia(payload) {
 
 continueBtn.addEventListener('click', () => {
   if (!continueBtn.disabled) {
-    finishOnce();
+    if (!clickRequirement || clickRequirement.registerClick()) {
+      finishOnce();
+    } else {
+      // Requirement not met: the overlay stays open and the button jumps
+      // to a new random spot, different from the one just clicked (FR-004).
+      placeContinueButton();
+    }
   }
 });
 
 window.reminderOverlay.onShow((payload) => {
   completed = false;
   minWatchMet = false;
+  clickRequirement = window.ReminderHarden.createClickRequirement();
+  // The overlay's first visible moment — countdown included — starts the
+  // beep; finishOnce() stops it at the completing click (FR-008).
+  beep.start();
   continueBtn.disabled = true;
   continueBtn.hidden = true;
   captionEl.textContent = payload.caption || '';
