@@ -90,7 +90,8 @@ object MonitorRuntime {
 
         val identity = "pkg:$packageName"
         val delay = Snapshot.normalizeDelay(snapshot.appDelaySec)
-        if (!consequence.observe(ConsequenceController.REASON_APP, identity, nowMs, delay)) return
+        val windowSec = snapshot.reminder.breathingWindowSec
+        if (!consequence.observe(ConsequenceController.REASON_APP, identity, nowMs, delay, windowSec)) return
         fire(snapshot)
     }
 
@@ -116,7 +117,8 @@ object MonitorRuntime {
         }
         val identity = "site:$target"
         val delay = Snapshot.normalizeDelay(snapshot.websiteDelaySec)
-        if (!consequence.observe(ConsequenceController.REASON_SITE, identity, nowMs, delay)) return
+        val windowSec = snapshot.reminder.breathingWindowSec
+        if (!consequence.observe(ConsequenceController.REASON_SITE, identity, nowMs, delay, windowSec)) return
         fire(snapshot)
     }
 

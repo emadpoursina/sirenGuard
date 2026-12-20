@@ -23,15 +23,22 @@ class ReEntryBlockTest {
     }
 
     @Test
-    fun `relapse on the same identity shows the overlay immediately`() {
+    fun `relapse on the same identity breathes before the overlay shows`() {
+        // FR-009 (research.md decision 8) changed this contract: the relapse
+        // observation no longer fires the overlay immediately — it arms the
+        // breathing window silently, and only expiry past the configured
+        // window fires. Same scenario, same boundary, new pinned behavior.
         val controller = ConsequenceController()
         controller.observe("app", "pkg:com.example.app", 0L, 10)
         assertTrue(controller.observe("app", "pkg:com.example.app", 10_000L, 10))
         controller.markOverlayShown()
         controller.completeEpisode(10_000L, true)
 
-        // No delay has elapsed, yet the same identity fires again.
-        assertTrue(controller.observe("app", "pkg:com.example.app", 10_500L, 10))
+        // Same identity 500 ms into the block: the window arms, silent.
+        assertFalse(controller.observe("app", "pkg:com.example.app", 10_500L, 10))
+        assertFalse(controller.observe("app", "pkg:com.example.app", 15_499L, 10))
+        // Past the configured window (default 5 s): the overlay fires.
+        assertTrue(controller.observe("app", "pkg:com.example.app", 15_500L, 10))
     }
 
     @Test
