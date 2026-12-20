@@ -19,10 +19,21 @@ object FrictionGate {
 
     const val COUNTDOWN_SEC = 30
 
+    /**
+     * The Mac's rule, mirrored (friction-gate.js → countdownSecForAction for
+     * 'pause-monitoring'): one wait-second per pause-minute, capped at the
+     * full countdown. Anything that is not a positive number of minutes falls
+     * back to the full countdown.
+     */
+    fun countdownSecForPause(minutes: Int): Int {
+        return if (minutes > 0) minOf(COUNTDOWN_SEC, minutes) else COUNTDOWN_SEC
+    }
+
     fun request(
         activity: Activity,
         snapshot: Snapshot,
         actionLabel: String,
+        countdownSec: Int = COUNTDOWN_SEC,
         onConfirmed: () -> Unit,
     ) {
         val layout = LinearLayout(activity).apply {
@@ -46,7 +57,7 @@ object FrictionGate {
         }
 
         val countdown = TextView(activity).apply {
-            text = "Confirm in $COUNTDOWN_SEC seconds"
+            text = "Confirm in $countdownSec seconds"
             textSize = 14f
             setPadding(0, dp(activity, 12), 0, 0)
         }
@@ -63,7 +74,7 @@ object FrictionGate {
             .create()
 
         val handler = Handler(Looper.getMainLooper())
-        var remaining = COUNTDOWN_SEC
+        var remaining = countdownSec
         var tick: Runnable? = null
 
         dialog.setOnShowListener {

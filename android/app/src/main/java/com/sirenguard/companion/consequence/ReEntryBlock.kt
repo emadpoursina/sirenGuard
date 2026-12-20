@@ -1,8 +1,10 @@
 package com.sirenguard.companion.consequence
 
 /**
- * Five-minute re-entry block after the reminder overlay and Home. A relapse on
- * the same identity shows the overlay immediately, with no delay grace.
+ * Five-minute re-entry block after the reminder overlay and Home. While the
+ * block runs, [isRelapse] marks a re-visit of the same identity — the
+ * episode logic that used to fire the overlay immediately now routes it
+ * through the breathing window in [ConsequenceController].
  */
 class ReEntryBlock(private val blockDurationMs: Long = FIVE_MINUTES_MS) {
 
