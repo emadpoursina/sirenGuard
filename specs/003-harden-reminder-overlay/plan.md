@@ -14,7 +14,7 @@ Four pieces deliver it, all inside the existing overlay flow:
 
 - **`renderer/reminder/harden.js`** (new, dependency-free, dual-mode: classic-script global for the renderer, CommonJS export for tests) — the count draw, the click requirement, the placement randomizer, and the beep controller. All randomness and timing injectable.
 - **`renderer/reminder/reminder.js`** — wires that module into the existing show/countdown/click flow. Completion still rides the unchanged `reminder:complete` IPC; the drawn number never leaves the renderer.
-- **`overlay-lockdown.js`** (new, pure, main process) + **`reminder-overlay.js`** — a key classifier for Esc/Cmd+W/Cmd+M/Cmd+H/Cmd+Ctrl+F applied via `before-input-event` while the overlay is active, a prevented `close`, an immediate re-entry on `leave-full-screen`, a re-show on `hide`, and the new `isOverlayActive()` export.
+- **`overlay-lockdown.js`** (new, pure, main process) + **`reminder-overlay.js`** — a key classifier for Esc/Cmd+W/Cmd+M/Cmd+H/Cmd+Ctrl+F applied via `before-input-event` while the overlay is active, a prevented `close`, a re-show on `hide`, a borderless screen-sized window on every Space that reclaims focus on blur (no native full-screen Space — UAT round 2), and the new `isOverlayActive()` export.
 - **`main.js`** — the app-menu Hide role becomes a guarded custom item that no-ops while the overlay is up.
 
 No IPC channel, payload, preload file, setting, or stored value changes; the consequence pipeline and lock flow are untouched.
@@ -42,10 +42,14 @@ The rules behind each change are in [research.md](./research.md) and the shapes 
 | File | Change |
 |------|--------|
 | `overlay-lockdown.js` (new) | Pure `shouldBlockOverlayKey(input)`: blocks keydown `escape`, `meta+w`, `meta+m`, `meta+h`, `meta+control+f`; passes everything else (Find, Enter, keyUps). No `electron` import — the FR-012 key matrix is a plain unit test. |
-| `reminder-overlay.js` | Module-private `overlayActive`: true in `sendPayload` before `show()`, false in `hideReminder()` *before* hiding and in `destroyReminderWindow()`. Window wiring (all one-liners reading the flag or the tested classifier): `before-input-event` → `preventDefault()` when active and blocked; `close` → `preventDefault()` when active; `leave-full-screen` → `setFullScreen(true)` + `focus()` when active; `hide` → `show()` + `focus()` when active (the safety net for any hide route the menu guard missed). New export `isOverlayActive()`. `show`, `hideReminder`, `destroyReminderWindow` keep their signatures and semantics. |
+| `reminder-overlay.js` | Module-private `overlayActive`: true in `sendPayload` before `show()`, false in `hideReminder()` *before* hiding and in `destroyReminderWindow()`. Borderless window covering the primary display's full bounds, `fullscreenable: false` (no native full-screen Space), `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`, `setAlwaysOnTop(true, 'screen-saver', 1)`. Window wiring: `before-input-event` → `preventDefault()` when active and blocked; `close` → `preventDefault()` when active; `hide` → `show()` + reactivate when active (the safety net for any hide route the menu guard missed); `blur` → bounded refocus (40 ms + 350 ms) while active so switching apps/Spaces cannot take keyboard focus or expose another app. Show covers the primary display and claims activation (`app.focus({ steal: true })` + `focus()`) before sending `reminder:show`. New export `isOverlayActive()`. `show`, `hideReminder`, `destroyReminderWindow` keep their signatures and semantics. |
 | `main.js` | `installAppMenu`: `{ role: 'hide' }` becomes a custom item with the same label and `keyEquivalent: 'h'` whose click returns early when `reminderOverlay.isOverlayActive()`, else calls `app.hide()` as today. `hideOthers`/`unhide` roles unchanged (neither hides a Siren Guard window). |
 
 Unchanged on purpose: `reminder-preload.js`, `lock-orchestration.js`, `store.js`, all trigger and consequence modules, the settings UI, the reminder upload/caption semantics, and the Android companion.
+
+### Round 2 (UAT): borderless screen-covering window instead of native full-screen
+
+Operator UAT found that switching Spaces left the overlay behind. Root cause: `fullscreen: true` / `setFullScreen(true)` uses macOS native full-screen, which moves the window onto its own Space; `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` is ineffective on a native full-screen window. The window is now a frameless, transparent, full-display borderless window (primary display bounds, menu bar and Dock areas included) with `fullscreenable: false`, `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`, `setAlwaysOnTop(true, 'screen-saver', 1)`, and a blur handler that steals activation back while the overlay is active (two bounded attempts, 40 ms and 350 ms). The native full-screen `leave-full-screen` re-entry and retry timers are removed; `Cmd+Ctrl+F` remains blocked by the key classifier and cannot do anything because the window is not fullscreenable. This also removes the round-1 review warning about a ~1 s windowed recovery gap.
 
 ### Tests
 
@@ -61,7 +65,7 @@ Unchanged on purpose: `reminder-preload.js`, `lock-orchestration.js`, `store.js`
 
 | File | Change |
 |------|--------|
-| `README.md` | "After a trigger" gains two short paragraphs: the overlay now needs a random 1–10 Continue clicks with the button moving each click, cannot be dismissed early (Esc/Cmd+W/Cmd+M/fullscreen exit/Hide), and beeps for as long as it is up. |
+| `README.md` | "After a trigger" gains two short paragraphs: the overlay now needs a random 1–10 Continue clicks with the button moving each click, cannot be dismissed early (Esc/Cmd+W/Cmd+M/fullscreen exit/app or Space switch/Hide), and beeps for as long as it is up. |
 | `CHANGELOG.md` | Entry under Unreleased stating the hardening; notes that nothing is stored and no setting is added. |
 
 ## Technical Context
@@ -74,7 +78,7 @@ Unchanged on purpose: `reminder-preload.js`, `lock-orchestration.js`, `store.js`
 
 **Testing**: `bun run test` (`bun:test` with `mock.module`). The two new test files require the new modules directly — no Electron, no DOM, no audio device needed (rng and timers injected).
 
-**Target Platform**: macOS 12+ desktop (the overlay window is macOS-fullscreen).
+**Target Platform**: macOS 12+ desktop (the overlay is a borderless screen-covering window on every Space; not a native full-screen window).
 
 **Project Type**: Desktop app (Electron), with an out-of-scope Android companion.
 
@@ -157,7 +161,7 @@ flowchart LR
   end
   subgraph main [Main process]
     COMPLETE[reminder:complete handler] --> HIDE[hideReminder overlayActive=false]
-    WINGUARDS[Esc / Cmd+W / Cmd+M / Cmd+H / Cmd+Ctrl+F<br/>close / leave-full-screen / hide] -->|gated by| ACTIVE
+    WINGUARDS[Esc / Cmd+W / Cmd+M / Cmd+H / Cmd+Ctrl+F<br/>close / hide / blur-refocus] -->|gated by| ACTIVE
     MENU[Hide menu item] -->|no-op while| ACTIVE
     ACTIVE[overlayActive] -->|true while clicks unmet| LOCKDOWN[overlay stays full-screen, front, sounding]
   end
@@ -168,8 +172,8 @@ flowchart LR
 
 | Risk | Handling |
 |------|----------|
-| Window-level guards (`before-input-event`, `close`, `leave-full-screen`, `hide`) and the menu item have no unit tests — they need a live `BrowserWindow`. | Each is a one-liner reading the `overlayActive` flag or the tested `shouldBlockOverlayKey`; the quickstart's manual matrix walks every listed escape action (SC-004). Same trade 002 made for `main.js` wiring. |
-| A `leave-full-screen` re-entry may cause a momentary flicker if the OS forces an exit. | Accepted: the screen re-covers immediately; the primary block is `Cmd+Ctrl+F` never reaching the window, and no menu exposes a fullscreen toggle. |
+| Window-level guards (`before-input-event`, `close`, `hide`, `blur` refocus) and the menu item have no unit tests — they need a live `BrowserWindow`. | Each is a one-liner reading the `overlayActive` flag or the tested `shouldBlockOverlayKey`; the quickstart's manual matrix walks every listed escape action (SC-004) and the real-app validation probes cover the window bounds, level, all-Spaces flag, native-fullscreen refusal, blur refocus and window-server layer. Same trade 002 made for `main.js` wiring. |
+| Switching apps or Spaces transiently activates the other app before the blur guard steals focus back (automated probe measured ~60 ms) while the overlay stays on top throughout. | Accepted: the window covers every Space at screen-saver level (macOS can draw the Space/switch animation itself) and the guard returns focus within the activation transition; physical Cmd+Tab/Space switching remains an operator UAT check. |
 | The `hide` re-show safety net could fight a future legitimate hide. | The only legitimate hide (`hideReminder`) clears the flag before hiding; `destroy()` at quit bypasses all guards. |
 | The beep's `AudioContext` could be blocked by an autoplay policy. | Electron's default is `no-user-gesture-required`, already relied on by today's autoplaying overlay video; the tone player is best-effort try/catch regardless, and a silent beep never blocks the reminder (story 4.5). |
 | The dual-mode `module`-guard pattern is new to the codebase. | Recorded below in Complexity Tracking; the guard is three lines and the only way one implementation serves both a classic script tag and `bun test` with no bundler. |

@@ -47,7 +47,7 @@ The span the lockdown lasts — mirrored in the main process as a single boolean
 |-------|------|------|
 | `overlayActive` | boolean, module-private to `reminder-overlay.js` | `true` from just before `reminderWindow.show()` on each display; `false` in `hideReminder()` *before* the window hides (the one legitimate hide), and in `destroyReminderWindow()`. Read through the new export `isOverlayActive()`. |
 
-While `true`, the window-level guards hold: Esc, Cmd+W, Cmd+M, Cmd+H and Cmd+Ctrl+F keydowns are preventDefaulted (`overlay-lockdown.js` classifier); a `close` is prevented; a `leave-full-screen` immediately re-enters fullscreen; a `hide` immediately re-shows; the app-menu Hide item no-ops (FR-006, SC-004). While `false`, every one of those paths behaves exactly as today (FR-007). The period ends exactly when the display completes — never later — so no guard outlives the overlay (story 2.7).
+While `true`, the window-level guards hold: Esc, Cmd+W, Cmd+M, Cmd+H and Cmd+Ctrl+F keydowns are preventDefaulted (`overlay-lockdown.js` classifier); a `close` is prevented; a `hide` immediately re-shows and reactivates; a `blur` schedules bounded refocus (`app.focus({ steal: true })` + `focus()`, 40 ms and 350 ms) so switching apps or Spaces cannot keep focus or expose another app; the window is a borderless, non-fullscreenable window covering the primary display's full bounds at screen-saver level on every Space; and the app-menu Hide item no-ops (FR-006, FR-007, SC-004). While `false`, every one of those paths behaves exactly as today (FR-007). The period ends exactly when the display completes — never later — so no guard outlives the overlay (story 2.7).
 
 ## 4. Beep
 

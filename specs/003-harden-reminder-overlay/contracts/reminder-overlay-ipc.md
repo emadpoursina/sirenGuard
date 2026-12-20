@@ -40,9 +40,10 @@ The externally observable contract of the hardened window (SC-004):
 
 - Keydowns classified by `overlay-lockdown.js` — `Escape`, `Cmd+W`, `Cmd+M`, `Cmd+H`, `Cmd+Ctrl+F` — are swallowed before the page sees them; auto-repeats and holds accumulate nothing. All other input (clicks, Enter, Tab, Find…) passes normally.
 - The window cannot be closed: `close` is prevented (`destroy()` at quit still works).
-- The window stays full-screen: a `leave-full-screen` immediately re-enters fullscreen and refocuses.
-- The window cannot stay hidden: a `hide` immediately re-shows and refocuses (the completion path is exempt because it clears the flag first).
+- The window covers the whole primary display without native full-screen (round 2): created `fullscreenable: false` with bounds equal to the primary display's full bounds (menu bar and Dock areas included), `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` and `setAlwaysOnTop(true, 'screen-saver', 1)`. It is not a native full-screen window, so there is no full-screen mode or Space to exit; `setFullScreen(true)` is refused and the bounds never shrink.
+- Switching apps or Spaces does not take the screen or focus: the window is present on every Space (including other apps' full-screen Spaces) at screen-saver level +1, and a `blur` while active schedules two bounded refocus attempts (40 ms and 350 ms) that call `app.focus({ steal: true })` then `win.focus()`. On each show the overlay is placed on the primary display and activated the same way before `reminder:show` is sent.
+- The window cannot stay hidden: a `hide` immediately re-shows and reactivates (the completion path is exempt because it clears the flag first).
 - The app-menu **Hide Siren Guard** command (Cmd+H) no-ops instead of calling `app.hide()`. `hideOthers`/`unhide` roles are unchanged: neither hides or closes a Siren Guard window.
-- Covering, always-on-top, all-workspaces behavior is exactly as today (FR-007). When the flag is false, every guard above is inert and behavior is byte-for-byte today's.
+- When the flag is false, every guard above is inert and behavior is today's; the window stays hidden between displays and only covers/activates again when a display begins.
 
-Out of contract by design: force-quit, logout and power-off still end the process, and the existing quit friction still intercepts Cmd+Q (spec: out of scope to block).
+Out of contract by design: force-quit, logout and power-off still end the process, and the existing quit friction still intercepts Cmd+Q (spec: out of scope to block). macOS still draws its own Mission Control / Space-switch animations; the overlay and focus return during the transition (real-app probe observed ~60 ms with another app transiently frontmost before activation was reclaimed).

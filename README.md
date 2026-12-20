@@ -26,8 +26,11 @@ required number of Continue clicks between 1 and 10 — the count is never
 shown — and the Continue button jumps to a new random spot on the overlay
 after every click, so each one takes deliberate aim. Until those clicks are
 done the overlay cannot be dismissed early: Esc, Cmd+W, Cmd+M, the window's
-close/minimize controls, leaving full-screen, and the app's Hide command all
-leave it up and covering the screen.
+close/minimize controls, leaving full-screen, switching apps or Spaces, and
+the app's Hide command all leave it up, in front and covering the screen. The
+overlay is a borderless window on every Space rather than a native full-screen
+window, so switching apps or Spaces brings the overlay with you instead of
+leaving it behind.
 
 While the reminder is up, a short beep sounds about once per second — from
 the moment the overlay appears until it closes on the final required click.

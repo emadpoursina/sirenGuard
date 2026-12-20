@@ -1,7 +1,16 @@
 const path = require('path');
-const { BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const { getReminderMediaDir } = require('./store');
 const { shouldBlockOverlayKey } = require('./overlay-lockdown');
+
+// Borderless, screen-sized window instead of macOS native full-screen.
+// Native full-screen (setFullScreen(true)) moves the window onto its own
+// Space, so switching apps or Spaces leaves the overlay behind, and
+// setVisibleOnAllWorkspaces has no effect on a native full-screen window
+// (UAT finding, round 2). This window stays on every Space, above other
+// apps' full-screen Spaces, at screen-saver level.
+const OVERLAY_LEVEL = 'screen-saver';
+const REFOCUS_DELAY_MS = 40;
 
 let reminderWindow = null;
 let pendingResolve = null;
@@ -32,14 +41,47 @@ function registerIpc() {
   });
 }
 
+function coverDisplay(win) {
+  // Cover the primary display's full frame — menu bar and Dock areas
+  // included — the display the overlay covers today.
+  const { bounds } = screen.getPrimaryDisplay();
+  const current = win.getBounds();
+  if (
+    current.x !== bounds.x ||
+    current.y !== bounds.y ||
+    current.width !== bounds.width ||
+    current.height !== bounds.height
+  ) {
+    win.setBounds(bounds);
+  }
+}
+
+function activate(win) {
+  // The app runs with its Dock icon hidden (accessory); steal activation so
+  // keys go to the overlay rather than whichever app was in front when the
+  // reminder fired or after a Cmd+Tab / Space switch.
+  app.focus({ steal: true });
+  win.focus();
+}
+
 function createReminderWindow() {
+  const display = screen.getPrimaryDisplay();
   reminderWindow = new BrowserWindow({
-    fullscreen: true,
+    x: display.bounds.x,
+    y: display.bounds.y,
+    width: display.bounds.width,
+    height: display.bounds.height,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
+    minimizable: false,
+    maximizable: false,
+    movable: false,
+    fullscreenable: false,
+    roundedCorners: false,
+    hasShadow: false,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'reminder-preload.js'),
@@ -50,54 +92,51 @@ function createReminderWindow() {
 
   const win = reminderWindow;
 
+  const reassertOverlay = () => {
+    if (!overlayActive || win.isDestroyed()) {
+      return;
+    }
+    coverDisplay(win);
+    activate(win);
+  };
+
+  let refocusTimers = [];
+  const scheduleRefocus = () => {
+    if (!overlayActive || win.isDestroyed() || refocusTimers.length > 0) {
+      return;
+    }
+    // macOS finishes the app-switch transition after blur fires; refocus a
+    // beat later, then verify once more in case the steal landed while the
+    // other app was still activating.
+    for (const delay of [REFOCUS_DELAY_MS, 350]) {
+      const timer = setTimeout(() => {
+        refocusTimers = refocusTimers.filter((t) => t !== timer);
+        reassertOverlay();
+      }, delay);
+      if (timer && typeof timer.unref === 'function') {
+        timer.unref();
+      }
+      refocusTimers.push(timer);
+    }
+  };
+
   // Lockdown guards while the overlay is active (FR-006, contract §4).
   // Every one of them is inert while overlayActive is false — including on
   // the completion path, which clears the flag before the window hides.
-  let reenterTimers = [];
-  const clearReenterTimers = () => {
-    reenterTimers.forEach((t) => clearTimeout(t));
-    reenterTimers = [];
-  };
-  const ensureFullScreen = () => {
-    if (!overlayActive || win.isDestroyed() || win.isFullScreen()) {
-      return;
-    }
-    win.setFullScreen(true);
-    win.focus();
-  };
   win.on('close', (event) => {
     if (overlayActive) {
       event.preventDefault();
     }
   });
-  win.on('leave-full-screen', () => {
-    if (overlayActive && !win.isDestroyed()) {
-      // macOS can drop a setFullScreen(true) issued while the exit
-      // transition is still in flight (observed on a real run: the
-      // in-handler call was ignored and the window stayed out until an
-      // external call seconds later), so re-check briefly after the event.
-      // Every attempt is inert once fullscreen or once the overlay ends,
-      // and enter-full-screen cancels the remaining retries.
-      ensureFullScreen();
-      clearReenterTimers();
-      for (const delay of [400, 1200, 2500, 4000]) {
-        const t = setTimeout(ensureFullScreen, delay);
-        if (t && typeof t.unref === 'function') {
-          t.unref();
-        }
-        reenterTimers.push(t);
-      }
-    }
-  });
-  win.on('enter-full-screen', () => {
-    clearReenterTimers();
+  win.on('blur', () => {
+    scheduleRefocus();
   });
   win.on('hide', () => {
     // Safety net for any hide route the menu guard missed; the one
     // legitimate hide (hideReminder) clears the flag first.
     if (overlayActive && !win.isDestroyed()) {
       win.show();
-      win.focus();
+      reassertOverlay();
     }
   });
   win.webContents.on('before-input-event', (event, input) => {
@@ -107,7 +146,7 @@ function createReminderWindow() {
   });
 
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setAlwaysOnTop(true, OVERLAY_LEVEL, 1);
   win.loadFile(path.join(__dirname, 'renderer', 'reminder', 'index.html'));
 }
 
@@ -144,16 +183,9 @@ function show(payload) {
         return;
       }
       overlayActive = true;
+      coverDisplay(reminderWindow);
       reminderWindow.show();
-      reminderWindow.focus();
-      // The constructor's fullscreen option does not always engage on the
-      // first reveal (observed on fresh launches: the window can come up at
-      // its default 800x600), and the lockdown only holds full-screen
-      // (FR-006). Ensure it here; any later exit is re-caught by the
-      // leave-full-screen guard above.
-      if (!reminderWindow.isFullScreen()) {
-        reminderWindow.setFullScreen(true);
-      }
+      activate(reminderWindow);
       reminderWindow.webContents.send('reminder:show', buildPayload(payload));
     };
 

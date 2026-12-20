@@ -144,6 +144,17 @@
 
 ---
 
+## Phase 9: Round 2 — UAT finding (switching apps or Spaces)
+
+**Finding**: operator UAT passed the click count, moving button, beep and staying put on one Space, but switching Spaces moved the desktop out from under the native full-screen overlay. Root cause: macOS native full-screen (`fullscreen: true`) puts the window on its own Space, and `setVisibleOnAllWorkspaces` has no effect on a native full-screen window. **Supersedes** round-1 T009's `leave-full-screen` re-entry guard and show-time `setFullScreen` ensure (and T023's two fullscreen fixes); the `overlayActive` flag, `isOverlayActive()` export, `close`/`hide`/`before-input-event` guards and Hide-menu guard remain.
+
+- [X] T024 [US2] Replace native full-screen in `reminder-overlay.js` with a frameless, transparent borderless window covering the primary display's full bounds (menu bar and Dock areas included), `fullscreenable: false`, `minimizable/maximizable/movable: false`, `roundedCorners/hasShadow: false`, `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`, `setAlwaysOnTop(true, 'screen-saver', 1)`; on each show cover the primary display and claim activation (`app.focus({ steal: true })` + `focus()`) before sending `reminder:show`; on `blur` while active schedule two bounded refocus attempts (40 ms + 350 ms); remove the `leave-full-screen`/`enter-full-screen` retry timers. Keep `overlayActive`, `show`/`hideReminder`/`destroyReminderWindow` signatures, `close`/`hide`/`before-input-event` guards.
+- [X] T025 [US2] Update the feature docs for the round-2 window mode: `spec.md` (US2 narrative & AC6, edge cases, FR-007, baseline finding + round-2 finding), `research.md` (escape-route table, round-2 decision), `plan.md` (design, target platform, diagram, risks), `data-model.md` §3, `contracts/reminder-overlay-ipc.md` §4, `quickstart.md` scenario 1, `README.md`, `CHANGELOG.md`.
+- [X] T026 [US2] Re-run the real-app validation on the round-2 window (hooked worktree app, lock commands intercepted, operator config backed up and restored byte-for-byte): mode A **38 pass / 0 fail** — including overlay bounds equal to primary display bounds (1920×1080, full frame including menu bar/Dock), `isFullScreen() === false`, `isSimpleFullScreen() === false`, `isFullScreenable() === false`, `isVisibleOnAllWorkspaces() === true`, `isAlwaysOnTop() === true`, window-server layer **1001**, `setFullScreen(true)` refused over 2 s, viewport 1920×1080 on 12/12 displays, focused & app-active on show 12/12, app-switch probe (Calculator became frontmost at ~91 ms, overlay reclaimed focus by ~152 ms, final frontmost Electron/Siren Guard, overlay focused, bounds unchanged), `sendInputEvent` Escape + Cmd+Ctrl+F blocked and plain `a` delivered, close/hide/menu-Hide/quit guards and all inertness probes pass, 880 Hz beep and click counts/placements/video early-unlock/media/caption/lock-after-close intact; preclick **8 pass / 0 fail**; mode B **8 pass / 0 fail** including `B/overlay-covers-focused-and-active-when-shown` when triggered while Calculator was frontmost (consequence killed Calculator, 8 clicks completed, beep stopped, lock after close). Evidence artifacts refreshed for the new head.
+- [X] T027 [US2] Update the operator UAT report (`specs/003-harden-reminder-overlay/evidence/uat-report.html`, gitignored) for the round-2 retest: scenario 1 steps/expectations for `Cmd+Ctrl+F`, app switch and Space switch; what changed section; evidence snapshot; new localStorage key so progress is fresh.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

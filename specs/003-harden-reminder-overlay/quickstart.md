@@ -28,7 +28,7 @@ Expected: **0 fail**. Baseline before the feature is 198 pass across 19 files pl
 | `test/reminder-harden.test.js` (new) | The drawn count is always 1–10 and the whole range appears; a requirement closes only at its drawn clicks, never earlier (SC-002, SC-007); placements stay inside the 48 px-margin bounds, always differ from the previous one, and span left/right and top/bottom halves (SC-003); the beep controller starts on demand, ticks ~1/s, stops clean, and never ticks after stop (SC-005). |
 | `test/overlay-lockdown.test.js` (new) | Every listed escape key — Esc, Cmd+W, Cmd+M, Cmd+H, Cmd+Ctrl+F — is classified as blocked; ordinary keys, Find combos and keyUps pass (SC-004's input half). |
 
-The one-line Electron wirings (window guards, menu Hide item, DOM glue) are not unit-testable without a live window; the scenarios below cover each of them on a real run.
+The Electron wirings (window guards, menu Hide item, DOM glue, and the round-2 borderless full-display window / blur-refocus mode) are not unit-testable without a live window; the scenarios below cover each of them on a real run, and the real-app validation harness covers the window bounds, screen-saver level, all-Spaces flag, native-fullscreen refusal, app-switch refocus and layer (see `evidence.md`). Physical `Cmd+Tab` / Space-switch keys remain an operator UAT check in scenario 1.
 
 ## Manual validation
 
@@ -42,15 +42,15 @@ Each scenario maps to a spec success criterion. Trigger reminders with the float
 
 ### 1. Lockdown (SC-004) — *User Story 2*
 
-Before the required clicks are done, try each route and check the overlay stays full-screen, in front, covering the screen, and the previous window does not return:
+Before the required clicks are done, try each route and check the overlay stays covering the full screen, in front, and the previous window does not return:
 
 1. Press `Esc` — nothing.
 2. Press `Cmd+W` — nothing.
 3. Press `Cmd+M` — nothing.
 4. Look for close/minimize controls — none exist (frameless); unchanged.
-5. Press `Cmd+Ctrl+F` — stays full-screen. Also move the cursor to the top edge: the menu bar appears but exposes no Close/Minimize/Hide-that-works.
+5. Press `Cmd+Ctrl+F` — nothing happens: the overlay is not a native full-screen window, never shrinks, and never enters its own Space. Also move the cursor to the top edge: the menu bar stays covered (and even if anything peeks through it exposes no Close/Minimize/Hide-that-works).
 6. Open the app menu → **Hide Siren Guard** (or press `Cmd+H`) — the overlay stays; the floating button also stays. After the reminder completes, the same command hides the app as before.
-7. Switch apps (`Cmd+Tab`) and swipe Spaces — the overlay follows, on top, as today.
+7. Switch apps (`Cmd+Tab`, or bring another app forward) and switch Spaces (`Ctrl+←/→`, or swipe with three fingers): the overlay stays covering the screen, on top on every Space, and takes focus back; the other app or desktop behind it is not usable. The overlay is usable again as soon as you click Continue.
 
 ### 2. Random clicks (SC-001, SC-002, SC-007) — *User Story 1*
 
