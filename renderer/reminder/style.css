@@ -65,6 +65,8 @@ body {
 }
 
 #continue-btn {
+  position: fixed;
+  z-index: 10;
   padding: 10px 20px;
   border: none;
   border-radius: 8px;

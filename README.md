@@ -21,6 +21,22 @@ The reminder overlay still waits for Continue before the Mac locks the
 session. Flagged apps and sites stay blocked for 15 minutes; opening them
 again during that window skips the cancel delay.
 
+The overlay no longer closes on one click: each reminder secretly draws a
+required number of Continue clicks between 1 and 10 — the count is never
+shown — and the Continue button jumps to a new random spot on the overlay
+after every click, so each one takes deliberate aim. Until those clicks are
+done the overlay cannot be dismissed early: Esc, Cmd+W, Cmd+M, the window's
+close/minimize controls, leaving full-screen, switching apps or Spaces, and
+the app's Hide command all leave it up, in front and covering the screen. The
+overlay is a borderless window on every Space rather than a native full-screen
+window, so switching apps or Spaces brings the overlay with you instead of
+leaving it behind.
+
+While the reminder is up, a short beep sounds about once per second — from
+the moment the overlay appears until it closes on the final required click.
+None of this is stored and there is no new setting; the count range, the
+button's bounds and the beep are fixed behaviors of the overlay itself.
+
 ## Pausing monitoring
 
 Tray → **Pause Monitoring** → 5 / 10 / 15 / 20 / 30 minutes. It needs the

@@ -6,6 +6,9 @@
 - Flagged Android apps that were stored with `name` instead of `displayName` keep their human label on the pairing snapshot.
 - Reminder Skip no longer stays disabled forever when an overlay `VideoView` never fires completion: Skip also unlocks after `minWatchSec` for videos, not only when the clip ends.
 
+### Changed
+- The desktop reminder overlay is hardened: every display secretly draws a required Continue click count of 1–10 (never shown on screen), the Continue button jumps to a new random spot after each click, the overlay cannot be dismissed early while the clicks are incomplete (Esc, Cmd+W, Cmd+M, close/minimize controls, full-screen exit, switching apps or Spaces and the Hide menu command all leave it up and covering the screen), and a repeating ~880 Hz beep sounds for as long as the overlay is up, stopping when it closes. The overlay is a borderless window on every Space rather than a native full-screen window, so switching apps or Spaces no longer leaves it behind. Nothing is stored and no setting is added.
+
 ### Added
 - Each trigger has a **Pause behavior** setting in Settings → Triggers with two
   modes: **Pauseable** (stops while a pause is active) and **Not pausable**

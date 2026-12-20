@@ -620,7 +620,21 @@ function installAppMenu() {
         submenu: [
           { role: 'about' },
           { type: 'separator' },
-          { role: 'hide' },
+          // Custom item in place of { role: 'hide' }: a role's behavior
+          // cannot be intercepted, and Cmd+H would hide every Siren Guard
+          // window under an active overlay (FR-006's flagged extension).
+          // Same rendered label and key equivalent; no-ops while the
+          // overlay is up, hides as before otherwise.
+          {
+            label: `Hide ${app.name}`,
+            accelerator: 'Cmd+H',
+            click: () => {
+              if (reminderOverlay.isOverlayActive()) {
+                return;
+              }
+              app.hide();
+            },
+          },
           { role: 'hideOthers' },
           { role: 'unhide' },
         ],
@@ -640,6 +654,12 @@ process.on('SIGTERM', allowProcessExit);
 
 app.on('before-quit', (event) => {
   quitGuard.interceptBeforeQuit(event);
+  if (!event.defaultPrevented) {
+    // Quit will proceed: release the overlay lockdown first, so the
+    // reminder window's close guard cannot stall the quit sequence. The
+    // overlay and its beep end with the process either way.
+    reminderOverlay.hideReminder();
+  }
 });
 
 app.whenReady().then(() => {
