@@ -538,6 +538,35 @@ test('flaggedAndroidApps accepts name as a displayName alias', () => {
   ]);
 });
 
+test('reminder.breathingWindowSec defaults to 5 (FR-005)', () => {
+  expect(store.defaultReminder().breathingWindowSec).toBe(5);
+  expect(store.getReminder().breathingWindowSec).toBe(5);
+});
+
+test('a whole breathing window of 1-30 sets, persists and reads back (FR-005)', () => {
+  for (const value of [1, 12, 30]) {
+    store.setReminder({ breathingWindowSec: value });
+    expect(store.getReminder().breathingWindowSec).toBe(value);
+    expect(lastInstance._data.reminder.breathingWindowSec).toBe(value);
+  }
+});
+
+test('out-of-range or non-integer breathing windows are refused and keep the last valid value (FR-006)', () => {
+  store.setReminder({ breathingWindowSec: 12 });
+  for (const bad of [0, 45, 2.5, 'abc', null]) {
+    store.setReminder({ breathingWindowSec: bad });
+    expect(store.getReminder().breathingWindowSec).toBe(12);
+    expect(lastInstance._data.reminder.breathingWindowSec).toBe(12);
+  }
+});
+
+test('resetSettings returns the breathing window to the default 5 (FR-005)', () => {
+  store.setReminder({ breathingWindowSec: 12 });
+  expect(store.getReminder().breathingWindowSec).toBe(12);
+  store.resetSettings();
+  expect(store.getReminder().breathingWindowSec).toBe(5);
+});
+
 test('updateSettings persists pairing and Android app fields', () => {
   store.updateSettings({
     pairingLanEnabled: true,

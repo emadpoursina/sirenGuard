@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach } from 'bun:test';
+import { test, expect, beforeEach, afterEach, mock, afterAll } from 'bun:test';
 import http from 'http';
 
 const SECRET = '0123456789abcdef0123456789abcdef';
@@ -34,7 +34,42 @@ let mediaResult = { bytes: MEDIA, contentType: 'image/jpeg' };
 const fs = require('node:fs');
 const path = require('node:path');
 
+// This file owns its store.js evaluation, the same way test/pause-behavior.test.js
+// does: buildSnapshot normalizes reminder.breathingWindowSec through store.js's
+// pure helper, so clear any lingering module mocks, bind our own electron-store
+// stub (never the real settings file) and let the lazy require('./store') inside
+// buildSnapshot evaluate fresh under it.
+mock.restore();
+
+const storePath = require.resolve('../store.js');
+
+class StoreStub {
+  constructor(opts = {}) {
+    this._data = opts.defaults
+      ? JSON.parse(JSON.stringify(opts.defaults))
+      : {};
+    this.path =
+      '/Users/test/Library/Application Support/siren-guard/config.json';
+  }
+  get(key) {
+    return this._data[key];
+  }
+  set(key, val) {
+    this._data[key] = val;
+  }
+  clear() {
+    this._data = {};
+  }
+}
+
+await mock.module('electron-store', () => ({ default: StoreStub }));
+delete require.cache[storePath];
+
 const pairingServer = require('../pairing-server.js');
+
+afterAll(() => {
+  delete require.cache[storePath];
+});
 
 let port = 0;
 
@@ -225,6 +260,68 @@ test('buildSnapshot carries both pause behavior fields, normalized, at schemaVer
   expect(legacy.appDetectionPauseBehavior).toBe('not-pausable');
   expect(legacy.websiteDetectionPauseBehavior).toBe('not-pausable');
   expect(legacy.schemaVersion).toBe(1);
+});
+
+test('buildSnapshot always carries reminder.breathingWindowSec normalized to a whole 1-30 at schemaVersion 1 (FR-007)', () => {
+  const base = {
+    getAppDetectionTrigger: () => ({ enabled: true, delaySec: 10 }),
+    getWebsiteDetectionTrigger: () => ({
+      enabled: true,
+      delaySec: 10,
+      targets: [],
+    }),
+    getFlaggedAndroidApps: () => [],
+    getConfirmationPhrase: () => '',
+    getReminderMediaDir: () => '/tmp/siren-guard-test-media',
+  };
+
+  // A synced store value is carried as-is.
+  const synced = pairingServer.buildSnapshot({
+    ...base,
+    getReminder: () => ({
+      mediaType: null,
+      mediaPath: null,
+      caption: '',
+      minWatchSec: 10,
+      breathingWindowSec: 12,
+    }),
+  });
+  expect(synced.reminder.breathingWindowSec).toBe(12);
+  expect(synced.schemaVersion).toBe(1);
+
+  // A reminder without the field (a Mac store from before this feature)
+  // defaults to the feature default.
+  const missing = pairingServer.buildSnapshot({
+    ...base,
+    getReminder: () => ({
+      mediaType: null,
+      mediaPath: null,
+      caption: '',
+      minWatchSec: 10,
+    }),
+  });
+  expect(missing.reminder.breathingWindowSec).toBe(5);
+  expect(missing.schemaVersion).toBe(1);
+
+  // A hand-edited config can park anything in the store; the wire never
+  // carries an out-of-range or fractional value.
+  for (const bad of [0, 45, 2.5, 'abc', null]) {
+    const snap = pairingServer.buildSnapshot({
+      ...base,
+      getReminder: () => ({
+        mediaType: null,
+        mediaPath: null,
+        caption: '',
+        minWatchSec: 10,
+        breathingWindowSec: bad,
+      }),
+    });
+    expect(snap.reminder.breathingWindowSec).toBe(5);
+    expect(Number.isInteger(snap.reminder.breathingWindowSec)).toBe(true);
+    expect(snap.reminder.breathingWindowSec).toBeGreaterThanOrEqual(1);
+    expect(snap.reminder.breathingWindowSec).toBeLessThanOrEqual(30);
+    expect(snap.schemaVersion).toBe(1);
+  }
 });
 
 test('reminder media requires auth and returns raw bytes with content type', async () => {

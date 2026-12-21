@@ -16,6 +16,9 @@ const PAUSE_OPTIONS_MIN = [5, 10, 15, 20, 30];
 const MAX_PAUSE_MS = Math.max(...PAUSE_OPTIONS_MIN) * 60 * 1000;
 const PAIRING_LAN_PORT_DEFAULT = 45118;
 const PAIRING_SECRET_RE = /^[0-9a-f]{32}$/;
+const DEFAULT_BREATHING_WINDOW_SEC = 5;
+const MIN_BREATHING_WINDOW_SEC = 1;
+const MAX_BREATHING_WINDOW_SEC = 30;
 
 function defaultReminder() {
   return {
@@ -23,7 +26,20 @@ function defaultReminder() {
     mediaPath: null,
     caption: '',
     minWatchSec: MIN_WATCH_SEC,
+    breathingWindowSec: DEFAULT_BREATHING_WINDOW_SEC,
   };
+}
+
+/**
+ * The breathing window is whole seconds 1-30 (FR-005/FR-006). Anything else
+ * (0, 45, 2.5, 'abc', null, missing) falls back to the previous valid value,
+ * so no caller can ever park an out-of-range value in the store.
+ */
+function normalizeBreathingWindowSec(value, fallback) {
+  if (!Number.isInteger(value) || value < MIN_BREATHING_WINDOW_SEC || value > MAX_BREATHING_WINDOW_SEC) {
+    return fallback;
+  }
+  return value;
 }
 
 function defaultSafeApp() {
@@ -248,7 +264,19 @@ function setReminder(reminder) {
   if (!reminder || typeof reminder !== 'object') {
     return;
   }
-  store.set('reminder', { ...getReminder(), ...reminder });
+  const previous = getReminder();
+  const fallback = normalizeBreathingWindowSec(
+    previous.breathingWindowSec,
+    DEFAULT_BREATHING_WINDOW_SEC
+  );
+  const merged = { ...previous, ...reminder };
+  // An invalid partial (0, 45, 2.5, 'abc', null) keeps the last valid value;
+  // nothing outside 1-30 is ever stored (FR-006).
+  merged.breathingWindowSec = normalizeBreathingWindowSec(
+    merged.breathingWindowSec,
+    fallback
+  );
+  store.set('reminder', merged);
 }
 
 function getSafeApp() {
@@ -648,6 +676,7 @@ module.exports = {
   startPause,
   clearPause,
   defaultReminder,
+  normalizeBreathingWindowSec,
   defaultSafeApp,
   defaultExtensionGuardTrigger,
   getExtensionGuardTrigger,
