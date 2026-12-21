@@ -156,7 +156,7 @@ None required. This is a surgical brownfield feature: no new dependencies, no mi
 
 - [X] T025 [P] Update `README.md` in the desktop worktree: the reminder-settings section gains the breathing-window field with its range and default (whole seconds, 1–30, default 5), and one line on what the phone does with it (scaled pause wait + relapse breathing window, cross-referencing the setting)
 - [X] T026 [P] Update `CHANGELOG.md` in the desktop worktree: unreleased entries — the desktop setting, the snapshot field `reminder.breathingWindowSec`, and the phone-side behavior summary (note the two rewritten relapse assertions for the PR description, research.md decision 8)
-- [ ] T027 Run the quickstart.md validation end-to-end: the manual Mac-setting walkthrough (§2), scaled pause waits on the phone (§3, via `./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk` on the USB-connected phone `R5CT50ZANQZ`), the breathing window on a real relapse — app and Chrome (§4), and the compatibility spot-checks (§5)
+- [x] T027 Run the quickstart.md validation end-to-end: the manual Mac-setting walkthrough (§2), scaled pause waits on the phone (§3, via `./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk` on the USB-connected phone `R5CT50ZANQZ`), the breathing window on a real relapse — app and Chrome (§4), and the compatibility spot-checks (§5)
 
 ---
 
