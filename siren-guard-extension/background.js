@@ -1,4 +1,10 @@
-importScripts('hostname-match.js', 'content-match.js', 'config.js');
+importScripts(
+  'hostname-match.js',
+  'content-match.js',
+  'channel-rules.js',
+  'distraction-rules.js',
+  'config.js'
+);
 
 const SYNC_INTERVAL_MS = 60_000;
 const CLOSE_TAB_ERROR_RETRY_MS = 5000;
@@ -31,6 +37,13 @@ let targets = [];
 // Rules for the page-content trigger; null when it is off in the app.
 let contentRules = null;
 let contentRulesKey = 'null';
+// The distraction payload (`{ toggles, blockedChannels }`); null until the
+// first successful fetch. The extension stores nothing durably — this cache
+// re-syncs from `/sites` exactly like `targets` does.
+let distractionRules = null;
+let distractionRulesKey = 'null';
+// Runtime index over the blocked tokens, rebuilt on every payload change.
+let distractionIndex = buildChannelIndex([]);
 let rulesLoaded = false;
 // tabId -> { url, hostname, matched } as last reported by content.js.
 const contentMatches = new Map();
@@ -60,6 +73,7 @@ async function fetchTargets() {
       targets = data.targets.map((t) => String(t));
     }
     applyContentRules(data.content);
+    applyDistractionRules(data.distraction);
     rulesLoaded = true;
   } catch {
     console.error(
@@ -79,6 +93,28 @@ function applyContentRules(raw) {
   if (!next) {
     contentMatches.clear();
   }
+  notifyTabsRulesChanged();
+}
+
+// Parses the additive `distraction` section into the cache with the same
+// JSON-key change detection `applyContentRules` uses; a changed payload
+// pushes `siren-guard:rules-changed` through the existing notify path and
+// rebuilds the O(1) channel index.
+function applyDistractionRules(raw) {
+  const next =
+    raw && typeof raw === 'object'
+      ? {
+          toggles: normalizeDistractionControls(raw.toggles),
+          blockedChannels: normalizeBlockedChannels(raw.blockedChannels),
+        }
+      : null;
+  const key = JSON.stringify(next);
+  if (key === distractionRulesKey) {
+    return;
+  }
+  distractionRules = next;
+  distractionRulesKey = key;
+  distractionIndex = buildChannelIndex(next ? next.blockedChannels : []);
   notifyTabsRulesChanged();
 }
 
@@ -138,6 +174,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       fetchTargets().then(reply, reply);
     }
     return true;
+  }
+  if (message?.type === 'siren-guard:get-distraction-controls') {
+    // Mirrors get-content-rules: reply from the service-worker cache; a
+    // worker that has never fetched triggers one fetch first (possibly
+    // replying null — a never-synced extension enforces nothing).
+    const reply = () => sendResponse({ controls: distractionRules });
+    if (rulesLoaded) {
+      reply();
+    } else {
+      fetchTargets().then(reply, reply);
+    }
+    return true;
+  }
+  if (message?.type === 'siren-guard:learn-channel-alias') {
+    // Gated alias learning (contracts/channel-rules.md §6): the pair —
+    // two distinct channel tokens in any of the four URL forms (T052) —
+    // only travels to the app when it touches a token the cached index
+    // already knows — no traffic for ordinary browsing. An unreachable app
+    // makes this POST fail silently, exactly like every other one.
+    const pair = message.pair;
+    if (pair && typeof pair === 'object') {
+      const handle = typeof pair.handle === 'string' ? pair.handle : null;
+      const channelId =
+        typeof pair.channelId === 'string' ? pair.channelId : null;
+      const touchesBlocked = [handle, channelId].some(
+        (token) => token && indexHas(distractionIndex, token)
+      );
+      if (touchesBlocked) {
+        postJson('/channel-alias', {
+          handle: handle || undefined,
+          channelId: channelId || undefined,
+        });
+      }
+    }
+    return false;
   }
   if (message?.type === 'siren-guard:content-result') {
     const tabId = sender.tab?.id;
