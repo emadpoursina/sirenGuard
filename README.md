@@ -51,6 +51,19 @@ paused**. Every trigger defaults to **Not pausable**, so starting a pause stops
 no trigger until you set one to Pauseable. A Pauseable trigger stops as soon as
 the pause starts and resumes (with a fresh delay) when the pause ends.
 
+## Breathing window
+
+Settings → Reminder → **Breathing window (seconds)** controls how long the
+phone gives a relapse to breathe: a whole number of seconds from 1 to 30
+(default 5), saved immediately like the caption; anything outside that range
+is refused and the field keeps its last valid value. The companion reads it
+from the pairing snapshot and, on a relapse during the five-minute re-entry
+block (flagged app or matching Chrome page), waits that many seconds
+silently before the reminder overlay appears — leaving the app, or closing /
+navigating away from the page during the window, prevents the overlay. The
+phone's pause confirmation wait scales the same way the Mac's does (one
+second per pause-minute, capped at 30 — see *Pausing monitoring*).
+
 ## Page-content scanning
 
 Settings → Triggers → Website-detection → **Scan page content** also locks

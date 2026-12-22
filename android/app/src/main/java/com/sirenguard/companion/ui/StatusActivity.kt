@@ -206,7 +206,12 @@ class StatusActivity : AppCompatActivity() {
             .setTitle("Pause monitoring")
             .setItems(labels) { _, which ->
                 val minutes = PauseController.ALLOWED_MINUTES[which]
-                FrictionGate.request(this, snapshot, "Pause for $minutes minutes") {
+                FrictionGate.request(
+                    this,
+                    snapshot,
+                    "Pause for $minutes minutes",
+                    FrictionGate.countdownSecForPause(minutes),
+                ) {
                     pauseController.pause(minutes)
                     refresh()
                 }

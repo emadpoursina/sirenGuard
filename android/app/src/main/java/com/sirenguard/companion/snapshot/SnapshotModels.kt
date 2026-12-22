@@ -1,5 +1,6 @@
 package com.sirenguard.companion.snapshot
 
+import kotlin.math.floor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,6 +14,7 @@ data class AndroidApp(
 data class ReminderCopy(
     val caption: String = "",
     val minWatchSec: Int = Snapshot.DEFAULT_MIN_WATCH_SEC,
+    val breathingWindowSec: Int = DEFAULT_BREATHING_WINDOW_SEC,
     val mediaKind: String = MEDIA_NONE,
     val mediaContentType: String? = null,
     val mediaBytes: Long? = null,
@@ -25,6 +27,7 @@ data class ReminderCopy(
         return JSONObject()
             .put("caption", caption)
             .put("minWatchSec", minWatchSec)
+            .put("breathingWindowSec", breathingWindowSec)
             .put("mediaKind", mediaKind)
             .put("mediaContentType", mediaContentType ?: JSONObject.NULL)
             .put("mediaBytes", mediaBytes ?: JSONObject.NULL)
@@ -36,6 +39,25 @@ data class ReminderCopy(
         const val MEDIA_IMAGE = "image"
         const val MEDIA_NONE = "none"
 
+        /** The feature default when the Mac cannot send the field. */
+        const val DEFAULT_BREATHING_WINDOW_SEC = 5
+        const val MIN_BREATHING_WINDOW_SEC = 1
+        const val MAX_BREATHING_WINDOW_SEC = 30
+
+        /**
+         * The reading rule from contracts/snapshot-breathing-window.md
+         * (FR-008): absent/null -> 5, a whole number 1-30 -> as-is, below 1 or
+         * not a whole number -> 1, above 30 -> 30. The raw double is checked
+         * for wholeness here so org.json cannot silently truncate 2.5 -> 2.
+         */
+        fun breathingWindowFrom(raw: Double?): Int {
+            if (raw == null) return DEFAULT_BREATHING_WINDOW_SEC
+            if (raw != floor(raw)) return MIN_BREATHING_WINDOW_SEC
+            if (raw < MIN_BREATHING_WINDOW_SEC) return MIN_BREATHING_WINDOW_SEC
+            if (raw > MAX_BREATHING_WINDOW_SEC) return MAX_BREATHING_WINDOW_SEC
+            return raw.toInt()
+        }
+
         fun fromJson(obj: JSONObject?): ReminderCopy {
             if (obj == null) {
                 return ReminderCopy()
@@ -46,9 +68,17 @@ data class ReminderCopy(
                 else -> MEDIA_NONE
             }
             val minWatchSec = obj.optInt("minWatchSec", Snapshot.DEFAULT_MIN_WATCH_SEC)
+            val rawBreathingWindowSec: Double? = if (
+                obj.has("breathingWindowSec") && !obj.isNull("breathingWindowSec")
+            ) {
+                obj.optDouble("breathingWindowSec", Double.NaN)
+            } else {
+                null
+            }
             return ReminderCopy(
                 caption = obj.optString("caption", ""),
                 minWatchSec = if (minWatchSec > 0) minWatchSec else Snapshot.DEFAULT_MIN_WATCH_SEC,
+                breathingWindowSec = breathingWindowFrom(rawBreathingWindowSec),
                 mediaKind = mediaKind,
                 mediaContentType = if (obj.has("mediaContentType") && !obj.isNull("mediaContentType")) {
                     obj.optString("mediaContentType")
