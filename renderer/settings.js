@@ -46,6 +46,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   initGeneralSection();
   initButtonSection();
   initTriggersSection();
+  initYouTubeSection();
+  initInstagramSection();
   initReminderSection();
   initAboutSection();
 });

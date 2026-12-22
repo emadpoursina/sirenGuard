@@ -17,9 +17,31 @@ let websiteTrigger = { targets: ['instagram.com', '*.youtube.com'] };
 
 let contentRules = null;
 
+const defaultPayload = {
+  toggles: {
+    youtube: {
+      hideHomeFeed: true,
+      hideSidebarRecommendations: true,
+      hideEndScreenFeed: true,
+      hideEndScreenCard: true,
+      hideShorts: true,
+    },
+    instagram: { followingOnly: true, hideReelsTab: true, hideExploreTab: true },
+  },
+  blockedChannels: [],
+};
+
+let distractionRules = JSON.parse(JSON.stringify(defaultPayload));
+const channelAliasCalls = [];
+
 mock.module('../store.js', () => ({
   getWebsiteDetectionTrigger: () => websiteTrigger,
   getWebsiteContentRules: () => contentRules,
+  getDistractionRules: () => distractionRules,
+  learnChannelAlias: (pair) => {
+    channelAliasCalls.push(pair);
+    return { ok: true, changed: false };
+  },
 }));
 
 const websiteServer = await import('../website-server.js');
@@ -68,7 +90,9 @@ function request(method, path, body) {
 beforeEach(async () => {
   siteMatchCalls.length = 0;
   siteLeaveCalls.length = 0;
+  channelAliasCalls.length = 0;
   websiteTrigger = { targets: ['instagram.com', '*.youtube.com'] };
+  distractionRules = JSON.parse(JSON.stringify(defaultPayload));
   websiteServer.stop();
   port = 45200 + Math.floor(Math.random() * 1000);
   await websiteServer.start({ port });
@@ -185,4 +209,86 @@ test('POST /heartbeat forwards to the heartbeat handler', async () => {
   websiteServer.setHeartbeatHandler(null);
   expect(res.status).toBe(200);
   expect(beats).toEqual([{ incognitoAllowed: true, browser: 'Google Chrome' }]);
+});
+
+test('GET /sites serves the additive distraction section beside unchanged keys', async () => {
+  const res = await request('GET', '/sites');
+  expect(res.status).toBe(200);
+  // Existing keys stay byte-identical (FR-013, SC-006).
+  expect(res.body.targets).toEqual(['instagram.com', '*.youtube.com']);
+  expect(res.body.port).toBe(port);
+  expect(res.body.content).toBeNull();
+  // New key: exact contract shape (contracts/settings-and-sync.md §2).
+  expect(res.body.distraction).toEqual(defaultPayload);
+  expect(res.body.distraction.toggles.youtube.hideShorts).toBe(true);
+  expect(res.body.distraction.toggles.instagram.followingOnly).toBe(true);
+  expect(res.body.distraction.blockedChannels).toEqual([]);
+});
+
+test('GET /sites distraction is always present, never null', async () => {
+  distractionRules = undefined;
+  const res = await request('GET', '/sites');
+  expect(res.status).toBe(200);
+  expect(res.body.distraction).toEqual(defaultPayload);
+
+  distractionRules = null;
+  const second = await request('GET', '/sites');
+  expect(second.body.distraction).toEqual(defaultPayload);
+});
+
+test('GET /sites passes the store distraction payload through unchanged', async () => {
+  distractionRules = {
+    toggles: {
+      youtube: {
+        hideHomeFeed: false,
+        hideSidebarRecommendations: true,
+        hideEndScreenFeed: true,
+        hideEndScreenCard: true,
+        hideShorts: false,
+      },
+      instagram: {
+        followingOnly: true,
+        hideReelsTab: false,
+        hideExploreTab: true,
+      },
+    },
+    blockedChannels: [
+      { id: '@name', label: '@Name', aliases: ['UC:UCabcdefghijklmnopqrstuv'] },
+    ],
+  };
+  const res = await request('GET', '/sites');
+  expect(res.body.distraction).toEqual(distractionRules);
+  // The list rides the same loopback poll as targets/content.
+  expect(res.body.distraction.blockedChannels[0].id).toBe('@name');
+});
+
+test('POST /channel-alias forwards the pair to the store merge and replies ok', async () => {
+  const res = await request('POST', '/channel-alias', {
+    handle: '@name',
+    channelId: 'UC:UCabcdefghijklmnopqrstuv',
+  });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ ok: true });
+  expect(channelAliasCalls.length).toBe(1);
+  expect(channelAliasCalls[0].handle).toBe('@name');
+  expect(channelAliasCalls[0].channelId).toBe('UC:UCabcdefghijklmnopqrstuv');
+});
+
+test('POST /channel-alias accepts a partial or non-string pair without erroring', async () => {
+  for (const body of [{}, { handle: 42, channelId: null }, { handle: '@name' }]) {
+    const res = await request('POST', '/channel-alias', body);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true });
+  }
+  expect(channelAliasCalls.length).toBe(3);
+  expect(channelAliasCalls[1].handle).toBeUndefined();
+  expect(channelAliasCalls[1].channelId).toBeUndefined();
+});
+
+test('POST /channel-alias is served by the loopback-only server', async () => {
+  const address = websiteServer.getAddress();
+  expect(address.address).toBe('127.0.0.1');
+  const res = await request('POST', '/channel-alias', { handle: '@name' });
+  expect(res.status).toBe(200);
+  expect(res.headers['access-control-allow-origin']).toBe('*');
 });

@@ -83,6 +83,56 @@ words like `adult` in as weak, and add booking words such as `per night` or
 The match still has to hold for the trigger's delay before the lock arms.
 After updating the extension, reload tabs that were already open.
 
+## YouTube & Instagram distraction controls
+
+Settings → **YouTube** has five independent toggles — **Hide Home feed**,
+**Hide recommended in sidebar**, **Hide end screen feed**, **Hide end screen
+card**, **Hide Shorts** — and Settings → **Instagram** has three more:
+**Following only**, **Hide Reels tab**, **Hide Explore tab**. All eight start
+**on**, and each one hides only its own surface: turning a toggle off restores
+that surface alone.
+
+The YouTube section also holds the **Blocked channels** list. Add a channel by
+handle (`@name`) or by any channel URL form (`youtube.com/@name`,
+`/channel/UC…`, `/c/name`, `/user/name`, any scheme, query ignored). A video
+URL, a bare word or an empty box is rejected with inline feedback and never
+added; the same channel entered twice stays one entry, and visiting that
+channel page once in the browser pairs its handle with its `/channel/UC…` id
+so the two forms merge into a single entry. Removing a channel brings
+everything it hid back.
+
+Enforcement lives entirely in the browser extension, on `youtube.com` and
+`instagram.com` only. Hidden surfaces get a `data-siren-guard-hidden`
+attribute (never the page's own inline styles, so restore is exact). While a
+channel is blocked its videos and Shorts vanish from Home, Subscriptions,
+search, the watch sidebar and end screens — independent of all eight toggles
+— and its channel page, videos and Shorts open to a **Blocked by Siren Guard**
+notice with no playback. **Following only** holds Instagram's chronological
+following feed against its own feed switcher.
+
+The extension keeps no settings of its own: changes reach an open browser
+through the existing loopback sync within about a minute (at most a page
+refresh), and with the app unreachable the last-synced settings keep
+enforcing. No new extension permission and no new dependency were added.
+
+**Known limitation — blocked channels on the end-screen wall.** The
+end-of-video recommendations wall (`a.ytp-suggestion-set…` stills) exposes
+only a `/watch?v=` link and a plain-text author byline per card — no
+channel link, `aria-label` or `data-*` owner (verified against the live
+DOM, 2026-12-21) — so a blocked channel's video shown there cannot be
+attributed to it and stays visible while the wall itself hides through
+**Hide end screen feed**. Per-item attribution on that wall needs a
+follow-up channel-identity source (page data / video-id→channel map, or an
+operator-accepted author-text match) and is deliberately not guessed with a
+video-id heuristic; the operator accepted this as non-blocking. Every other
+surface — feed cards, search results, sidebar, shelves, Shorts items and
+end-screen overlay cards — attributes per card as specified.
+
+`bun run test` covers the toggle schema, route classifiers, per-surface
+independence, the full Shorts set, blocked-channel hiding and page decisions,
+channel entry parsing/dedup/alias merging, and the `/sites` +
+`/channel-alias` contracts.
+
 ## Extension guard
 
 The browser extension can always be turned off in `chrome://extensions`, so

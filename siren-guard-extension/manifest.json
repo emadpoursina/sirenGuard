@@ -15,7 +15,14 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["content-match.js", "content.js"],
+      "js": [
+        "content-match.js",
+        "channel-rules.js",
+        "distraction-rules.js",
+        "youtube-controls.js",
+        "instagram-controls.js",
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }

@@ -1,6 +1,12 @@
 const http = require('http');
 const { websiteServerPort } = require('./config');
-const { getWebsiteDetectionTrigger, getWebsiteContentRules } = require('./store');
+const {
+  getWebsiteDetectionTrigger,
+  getWebsiteContentRules,
+  getDistractionRules,
+  learnChannelAlias,
+} = require('./store');
+const { defaultDistractionControls } = require('./siren-guard-extension/distraction-rules');
 const websiteDetectionTrigger = require('./website-detection-trigger');
 
 const LOOPBACK = '127.0.0.1';
@@ -129,7 +135,19 @@ async function handleRequest(req, res) {
         typeof getWebsiteContentRules === 'function'
           ? getWebsiteContentRules()
           : null;
-      sendJson(res, 200, { targets, port, content });
+      // Additive section (FR-013): always present, never null — the
+      // defaults fill it when the store cannot supply a payload.
+      let distraction =
+        typeof getDistractionRules === 'function'
+          ? getDistractionRules()
+          : null;
+      if (!distraction || typeof distraction !== 'object') {
+        distraction = {
+          toggles: defaultDistractionControls(),
+          blockedChannels: [],
+        };
+      }
+      sendJson(res, 200, { targets, port, content, distraction });
       return;
     }
 
@@ -161,6 +179,23 @@ async function handleRequest(req, res) {
         incognitoAllowed: body.incognitoAllowed,
         browser: typeof body.browser === 'string' ? body.browser.slice(0, 64) : null,
       });
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/channel-alias') {
+      // Loopback-only alias learning: both fields are optional strings and
+      // are re-validated by the store's merge — each slot holds any of the
+      // four channel-token forms (T052) and a pair with fewer than two
+      // valid distinct tokens is a no-op, never an error
+      // (contracts/settings-and-sync.md §3).
+      const body = await readJsonBody(req);
+      const handle = typeof body.handle === 'string' ? body.handle : undefined;
+      const channelId =
+        typeof body.channelId === 'string' ? body.channelId : undefined;
+      if (typeof learnChannelAlias === 'function') {
+        learnChannelAlias({ handle, channelId });
+      }
       sendJson(res, 200, { ok: true });
       return;
     }

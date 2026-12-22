@@ -7,6 +7,14 @@ const {
   defaultContentRules,
   normalizeContentRules,
 } = require('./siren-guard-extension/content-match');
+const {
+  defaultDistractionControls,
+  normalizeDistractionControls,
+} = require('./siren-guard-extension/distraction-rules');
+const {
+  normalizeBlockedChannels,
+  learnChannelAlias: mergeChannelAlias,
+} = require('./siren-guard-extension/channel-rules');
 const { NOT_PAUSABLE } = require('./pause-behavior');
 
 const RE_ENTRY_BLOCK_SEC = 15 * 60;
@@ -96,6 +104,8 @@ const store = new Store({
     pairingSecret: '',
     pairingLanPort: PAIRING_LAN_PORT_DEFAULT,
     flaggedAndroidApps: [],
+    distractionControls: defaultDistractionControls(),
+    blockedChannels: [],
   },
 });
 
@@ -393,6 +403,66 @@ function setFlaggedAndroidApps(apps) {
   store.set('flaggedAndroidApps', normalizeAndroidApps(apps));
 }
 
+// The eight distraction toggles (all on by default, FR-003). Always reads
+// back as the full eight keys — missing → default true, non-boolean →
+// Boolean(), unknown keys/sites dropped.
+function getDistractionControls() {
+  return normalizeDistractionControls(store.get('distractionControls'));
+}
+
+// Deep-merges per site, per key, coercing to boolean. Never removes keys.
+function setDistractionControls(partial) {
+  const current = getDistractionControls();
+  const incoming =
+    partial && typeof partial === 'object' && !Array.isArray(partial)
+      ? partial
+      : {};
+  const next = {};
+  for (const site of Object.keys(current)) {
+    const siteIncoming =
+      incoming[site] && typeof incoming[site] === 'object'
+        ? incoming[site]
+        : {};
+    next[site] = {};
+    for (const key of Object.keys(current[site])) {
+      next[site][key] =
+        key in siteIncoming ? Boolean(siteIncoming[key]) : current[site][key];
+    }
+  }
+  store.set('distractionControls', next);
+}
+
+// The blocked-channels list, normalized on read (invalids dropped,
+// token-deduplicated across ids and aliases).
+function getBlockedChannels() {
+  return normalizeBlockedChannels(store.get('blockedChannels'));
+}
+
+// Stores the normalized list — the only write path for blocklist entries.
+function setBlockedChannels(list) {
+  store.set('blockedChannels', normalizeBlockedChannels(list));
+}
+
+// What `GET /sites` serves as its additive `distraction` section.
+function getDistractionRules() {
+  return {
+    toggles: getDistractionControls(),
+    blockedChannels: getBlockedChannels(),
+  };
+}
+
+// Merges a learned two-token pair — any two distinct forms of the four
+// URL forms (`@handle`, `UC:UC…`, `C:name`, `USER:name`, T052) — into the
+// blocklist per contracts/channel-rules.md §4. Persists only when something
+// changed; invalid or non-blocked pairs are no-ops.
+function learnChannelAlias(pair) {
+  const result = mergeChannelAlias(getBlockedChannels(), pair);
+  if (result.changed) {
+    setBlockedChannels(result.entries);
+  }
+  return { ok: true, changed: Boolean(result.changed) };
+}
+
 function getOverrideLog() {
   const log = store.get('overrideLog');
   return Array.isArray(log) ? log : [];
@@ -474,6 +544,8 @@ function getAllSettings() {
     pairingSecret: getPairingSecret(),
     pairingLanPort: getPairingLanPort(),
     flaggedAndroidApps: getFlaggedAndroidApps(),
+    distractionControls: getDistractionControls(),
+    blockedChannels: getBlockedChannels(),
   };
 }
 
@@ -540,6 +612,12 @@ function updateSettings(partial) {
   }
   if (partial.flaggedAndroidApps !== undefined) {
     setFlaggedAndroidApps(partial.flaggedAndroidApps);
+  }
+  if (partial.distractionControls !== undefined) {
+    setDistractionControls(partial.distractionControls);
+  }
+  if (partial.blockedChannels !== undefined) {
+    setBlockedChannels(partial.blockedChannels);
   }
 }
 
@@ -643,6 +721,12 @@ module.exports = {
   setPairingLanPort,
   getFlaggedAndroidApps,
   setFlaggedAndroidApps,
+  getDistractionControls,
+  setDistractionControls,
+  getBlockedChannels,
+  setBlockedChannels,
+  getDistractionRules,
+  learnChannelAlias,
   getPausedUntil,
   isMonitoringPaused,
   startPause,
