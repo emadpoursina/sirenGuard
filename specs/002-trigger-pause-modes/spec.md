@@ -26,13 +26,13 @@ Each trigger has a pause behavior setting with two modes:
 The chosen mode persists and is enforced consistently on both the Mac desktop app and the Android companion.
 
 ## Acceptance Criteria
-- [ ] Each trigger exposes a pause behavior choice with two modes: Pauseable and Not pausable.
-- [ ] All triggers default to Not pausable.
-- [ ] While a pause is active, a Pauseable trigger does not fire.
-- [ ] While a pause is active, a Not-pausable trigger still evaluates normally and fires using its normal delay and consequence.
-- [ ] The selected pause behavior persists across app restart and is respected after pause ends and resumes.
-- [ ] The pause behavior syncs to the Android companion through the snapshot contract, and the companion enforces the same mode for the triggers it evaluates.
-- [ ] Existing pause behavior tests pass, and new tests cover both modes on desktop and Android.
+- [X] Each trigger exposes a pause behavior choice with two modes: Pauseable and Not pausable.
+- [X] All triggers default to Not pausable.
+- [X] While a pause is active, a Pauseable trigger does not fire.
+- [X] While a pause is active, a Not-pausable trigger still evaluates normally and fires using its normal delay and consequence.
+- [X] The selected pause behavior persists across app restart and is respected after pause ends and resumes.
+- [X] The pause behavior syncs to the Android companion through the snapshot contract, and the companion enforces the same mode for the triggers it evaluates.
+- [X] Existing pause behavior tests pass, and new tests cover both modes on desktop and Android.
 
 ## Platform
 - [x] macOS desktop app

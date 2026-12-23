@@ -151,11 +151,11 @@ description: "Task list for Android Companion (LAN Pairing + Offline Agent)"
 - [x] T038 Record the Android companion + Mac pairing listen under `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog; no version bump unless this change set is committed as a release)
 - [x] T039 Run `bun test` (must include pairing-server 401/200 and loopback regression) from repo root
 - [x] T040 Run `cd android && ./gradlew :app:test` for JVM tests (hostname match, delay-then-fire, re-entry block clock cap)
-- [ ] T041 Walk `specs/001-android-companion/quickstart.md` UAT on one Mac + one phone (pair, offline, apps, Chrome, pause/quit, always-on); confirm out of scope: Device Admin, Play Store, Firefox, phone list editing, mDNS/QR, opening port 45117 on the LAN
+- [x] T041 Walk `specs/001-android-companion/quickstart.md` UAT on one Mac + one phone (pair, offline, apps, Chrome, pause/quit, always-on); confirm out of scope: Device Admin, Play Store, Firefox, phone list editing, mDNS/QR, opening port 45117 on the LAN
 
-> **T041 not run in this environment**: no physical Android phone is attached, so the device UAT is left for the operator. T001–T040 are implemented and their automated checks pass.
+> **T041 UAT passed (operator confirmation, 2026-12-22)**: all device UAT checks passed.
 >
-> **Converge iteration 2 (T042–T044)**: the three gaps were wired and covered by JVM tests — `ConsequenceController` is the single delay owner with per-detector reset (`android/app/src/test/java/com/sirenguard/companion/consequence/ConsequenceWiringTest.kt`), `WebsiteMonitor` is a pure match, and `ReminderOverlay` times the Skip unlock for stills (`ReminderSkipGateTest.kt`). `cd android && ./gradlew :app:test` passes; device UAT (T041) is still the operator’s step.
+> **Converge iteration 2 (T042–T044)**: the three gaps were wired and covered by JVM tests — `ConsequenceController` is the single delay owner with per-detector reset (`android/app/src/test/java/com/sirenguard/companion/consequence/ConsequenceWiringTest.kt`), `WebsiteMonitor` is a pure match, and `ReminderOverlay` times the Skip unlock for stills (`ReminderSkipGateTest.kt`). `cd android && ./gradlew :app:test` passes; device UAT (T041) passed by operator confirmation.
 
 ---
 
