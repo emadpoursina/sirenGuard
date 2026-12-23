@@ -7,46 +7,192 @@
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
+    <svg class="icon-sprite" width="0" height="0" aria-hidden="true">
+      <symbol id="icon-general" viewBox="0 0 24 24">
+        <path d="M4 7h9" />
+        <path d="M17 7h3" />
+        <circle cx="15" cy="7" r="2" />
+        <path d="M4 17h3" />
+        <path d="M11 17h9" />
+        <circle cx="9" cy="17" r="2" />
+      </symbol>
+      <symbol id="icon-button" viewBox="0 0 24 24">
+        <path d="M6 3.5 18.5 11l-5.6 1.7-2.1 5.8z" />
+        <path d="m13 13 5.5 5.5" />
+      </symbol>
+      <symbol id="icon-triggers" viewBox="0 0 24 24">
+        <path d="M13 2.5 5 13h5.5L9.5 21.5 19 10.5h-5.5z" />
+      </symbol>
+      <symbol id="icon-youtube" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="14" rx="4" />
+        <path d="m10 9 5 3-5 3z" />
+      </symbol>
+      <symbol id="icon-instagram" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="icon-reminder" viewBox="0 0 24 24">
+        <path d="M6 9.5a6 6 0 0 1 12 0c0 4.8 2 5.8 2 5.8H4s2-1 2-5.8Z" />
+        <path d="M10 19.5a2 2 0 0 0 4 0" />
+      </symbol>
+      <symbol id="icon-about" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5" />
+        <circle cx="12" cy="7.4" r="1" fill="currentColor" stroke="none" />
+      </symbol>
+    </svg>
+
     <main class="settings">
-      <h1 class="title">Siren Guard</h1>
+      <aside class="settings-sidebar">
+        <div class="sidebar-header">
+          <h1 class="title">Siren Guard</h1>
+          <p class="subtitle">Settings</p>
+        </div>
 
-      <section class="dashboard-section" id="section-general">
-        <h2 class="section-title">General</h2>
-        <div class="section-body"></div>
-      </section>
+        <nav class="settings-nav" aria-label="Settings sections">
+          <div class="nav-group">
+            <span class="nav-group-label">App</span>
+            <button
+              type="button"
+              class="nav-item active"
+              data-section="section-general"
+              aria-controls="section-general"
+              aria-current="page"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-general"></use></svg>
+              <span>General</span>
+            </button>
+            <button
+              type="button"
+              class="nav-item"
+              data-section="section-trigger-button"
+              aria-controls="section-trigger-button"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-button"></use></svg>
+              <span>Trigger Button</span>
+            </button>
+            <button
+              type="button"
+              class="nav-item"
+              data-section="section-triggers"
+              aria-controls="section-triggers"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-triggers"></use></svg>
+              <span>Triggers</span>
+            </button>
+          </div>
 
-      <section class="dashboard-section" id="section-trigger-button">
-        <h2 class="section-title">Trigger Button</h2>
-        <div class="section-body"></div>
-      </section>
+          <div class="nav-group">
+            <span class="nav-group-label">Distraction control</span>
+            <button
+              type="button"
+              class="nav-item"
+              data-section="section-youtube"
+              aria-controls="section-youtube"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-youtube"></use></svg>
+              <span>YouTube</span>
+            </button>
+            <button
+              type="button"
+              class="nav-item"
+              data-section="section-instagram"
+              aria-controls="section-instagram"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-instagram"></use></svg>
+              <span>Instagram</span>
+            </button>
+          </div>
 
-      <section class="dashboard-section" id="section-triggers">
-        <h2 class="section-title">Triggers</h2>
-        <div class="section-body"></div>
-      </section>
+          <div class="nav-group">
+            <span class="nav-group-label">Lock-in</span>
+            <button
+              type="button"
+              class="nav-item"
+              data-section="section-reminder"
+              aria-controls="section-reminder"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-reminder"></use></svg>
+              <span>Reminder</span>
+            </button>
+          </div>
 
-      <section class="dashboard-section" id="section-youtube">
-        <h2 class="section-title">YouTube</h2>
-        <div class="section-body"></div>
-      </section>
+          <div class="nav-group">
+            <span class="nav-group-label">System</span>
+            <button
+              type="button"
+              class="nav-item"
+              data-section="section-about"
+              aria-controls="section-about"
+            >
+              <svg class="nav-icon" aria-hidden="true"><use href="#icon-about"></use></svg>
+              <span>About &amp; Data</span>
+            </button>
+          </div>
+        </nav>
 
-      <section class="dashboard-section" id="section-instagram">
-        <h2 class="section-title">Instagram</h2>
-        <div class="section-body"></div>
-      </section>
+        <div class="sidebar-footer">
+          <span id="saved-indicator" class="saved" hidden>Saved</span>
+        </div>
+      </aside>
 
-      <section class="dashboard-section" id="section-reminder">
-        <h2 class="section-title">Reminder</h2>
-        <div class="section-body"></div>
-      </section>
+      <div class="settings-content" id="settings-content">
+        <section class="dashboard-section active" id="section-general">
+          <header class="section-header">
+            <h2 class="section-title">General</h2>
+            <p class="section-description">Startup behavior and Android companion pairing.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
 
-      <section class="dashboard-section" id="section-about">
-        <h2 class="section-title">About &amp; Data</h2>
-        <div class="section-body"></div>
-      </section>
+        <section class="dashboard-section" id="section-trigger-button">
+          <header class="section-header">
+            <h2 class="section-title">Trigger Button</h2>
+            <p class="section-description">Choose how the floating lock button looks.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
 
-      <div class="status-bar">
-        <span id="saved-indicator" class="saved" hidden>Saved</span>
+        <section class="dashboard-section" id="section-triggers">
+          <header class="section-header">
+            <h2 class="section-title">Triggers</h2>
+            <p class="section-description">Choose a trigger type to configure when and how it locks.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
+
+        <section class="dashboard-section" id="section-youtube">
+          <header class="section-header">
+            <h2 class="section-title">YouTube</h2>
+            <p class="section-description">Hide distracting surfaces and block channels in the browser extension.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
+
+        <section class="dashboard-section" id="section-instagram">
+          <header class="section-header">
+            <h2 class="section-title">Instagram</h2>
+            <p class="section-description">Keep the feed chronological and hide distracting tabs.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
+
+        <section class="dashboard-section" id="section-reminder">
+          <header class="section-header">
+            <h2 class="section-title">Reminder</h2>
+            <p class="section-description">Control the overlay shown when a trigger fires and the safety phrase.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
+
+        <section class="dashboard-section" id="section-about">
+          <header class="section-header">
+            <h2 class="section-title">About &amp; Data</h2>
+            <p class="section-description">Version, settings storage, and reset.</p>
+          </header>
+          <div class="section-body"></div>
+        </section>
       </div>
     </main>
     <script src="sections/general.js"></script>

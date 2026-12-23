@@ -1,4 +1,5 @@
 const savedIndicator = document.getElementById('saved-indicator');
+const SECTION_STORAGE_KEY = 'sirenGuard.settingsSection';
 
 let currentSettings = null;
 let savedTimeout = null;
@@ -27,6 +28,64 @@ function notifySections(settings) {
   });
 }
 
+function initSettingsNavigation() {
+  const navButtons = Array.from(
+    document.querySelectorAll('.nav-item[data-section]')
+  );
+  const sections = Array.from(
+    document.querySelectorAll('.dashboard-section')
+  );
+  const content = document.getElementById('settings-content');
+  if (!navButtons.length || !sections.length) return;
+
+  function activateSection(sectionId, persist = true) {
+    const target = sections.find((section) => section.id === sectionId);
+    if (!target) return;
+
+    sections.forEach((section) => {
+      const active = section === target;
+      section.classList.toggle('active', active);
+      section.hidden = !active;
+    });
+
+    navButtons.forEach((button) => {
+      const active = button.dataset.section === sectionId;
+      button.classList.toggle('active', active);
+      if (active) {
+        button.setAttribute('aria-current', 'page');
+      } else {
+        button.removeAttribute('aria-current');
+      }
+    });
+
+    if (content) {
+      content.scrollTop = 0;
+    }
+
+    if (persist) {
+      try {
+        localStorage.setItem(SECTION_STORAGE_KEY, sectionId);
+      } catch {
+        // Storage unavailable; selection still works for this session.
+      }
+    }
+  }
+
+  navButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      activateSection(button.dataset.section);
+    });
+  });
+
+  let savedSection = null;
+  try {
+    savedSection = localStorage.getItem(SECTION_STORAGE_KEY);
+  } catch {
+    savedSection = null;
+  }
+  activateSection(savedSection || 'section-general', false);
+}
+
 window.dashboard = {
   getSettings: () => currentSettings,
   updateSettings,
@@ -43,6 +102,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     notifySections(settings);
   });
 
+  initSettingsNavigation();
   initGeneralSection();
   initButtonSection();
   initTriggersSection();

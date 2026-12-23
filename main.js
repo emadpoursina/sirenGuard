@@ -53,8 +53,10 @@ const extensionGuard = require('./extension-guard');
 const WINDOW_WIDTH = 64;
 const WINDOW_HEIGHT = 64;
 
-const SETTINGS_WIDTH = 400;
-const SETTINGS_HEIGHT = 780;
+const SETTINGS_WIDTH = 880;
+const SETTINGS_HEIGHT = 680;
+const SETTINGS_MIN_WIDTH = 720;
+const SETTINGS_MIN_HEIGHT = 500;
 const RUNNING_APPS_NAME_QUERY =
   'tell application "System Events" to get name of every process whose background only is false';
 const RUNNING_APPS_BUNDLE_QUERY =
@@ -161,8 +163,11 @@ function createSettingsWindow() {
   settingsWindow = new BrowserWindow({
     width: SETTINGS_WIDTH,
     height: SETTINGS_HEIGHT,
-    resizable: false,
-    minimizable: false,
+    minWidth: SETTINGS_MIN_WIDTH,
+    minHeight: SETTINGS_MIN_HEIGHT,
+    center: true,
+    resizable: true,
+    minimizable: true,
     maximizable: false,
     show: false,
     skipTaskbar: true,

@@ -3,7 +3,7 @@ function initTriggersSection() {
   if (!body) return;
 
   body.innerHTML = `
-    <div class="trigger-row readonly">
+    <div class="trigger-row readonly manual-trigger">
       <div class="trigger-head">
         <span class="status-pill on">On</span>
         <div class="trigger-meta">
@@ -13,230 +13,329 @@ function initTriggersSection() {
       </div>
     </div>
 
-    <div class="trigger-row" id="idle-trigger-row">
-      <div class="trigger-head">
-        <label class="switch">
-          <input id="idle-enabled" type="checkbox" />
-          <span class="switch-track"></span>
-        </label>
-        <div class="trigger-meta">
-          <span class="trigger-name">Idle-timer trigger</span>
-          <span class="muted">Lock after the machine has been idle</span>
-        </div>
-      </div>
-      <div class="field">
-        <label for="idle-threshold">Idle threshold (seconds)</label>
-        <input id="idle-threshold" type="number" min="1" step="1" value="300" />
-      </div>
-      <div class="field">
-        <label for="idle-pause-behavior">Pause behavior</label>
-        <select id="idle-pause-behavior">
-          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
-          <option value="pauseable">Pauseable — stops while paused</option>
-        </select>
-      </div>
+    <div class="trigger-tabs" role="tablist" aria-label="Trigger types">
+      <button
+        type="button"
+        class="trigger-tab active"
+        id="trigger-tab-idle"
+        data-trigger-tab="idle"
+        role="tab"
+        aria-controls="trigger-panel-idle"
+        aria-selected="true"
+      >
+        <span class="trigger-tab-dot" aria-hidden="true"></span>
+        <span>Idle timer</span>
+      </button>
+      <button
+        type="button"
+        class="trigger-tab"
+        id="trigger-tab-app"
+        data-trigger-tab="app"
+        role="tab"
+        aria-controls="trigger-panel-app"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        <span class="trigger-tab-dot" aria-hidden="true"></span>
+        <span>App detection</span>
+      </button>
+      <button
+        type="button"
+        class="trigger-tab"
+        id="trigger-tab-website"
+        data-trigger-tab="website"
+        role="tab"
+        aria-controls="trigger-panel-website"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        <span class="trigger-tab-dot" aria-hidden="true"></span>
+        <span>Website detection</span>
+      </button>
+      <button
+        type="button"
+        class="trigger-tab"
+        id="trigger-tab-guard"
+        data-trigger-tab="guard"
+        role="tab"
+        aria-controls="trigger-panel-guard"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        <span class="trigger-tab-dot" aria-hidden="true"></span>
+        <span>Extension guard</span>
+      </button>
     </div>
 
-    <div class="trigger-row" id="app-trigger-row">
-      <div class="trigger-head">
-        <label class="switch">
-          <input id="app-enabled" type="checkbox" />
-          <span class="switch-track"></span>
-        </label>
-        <div class="trigger-meta">
-          <span class="trigger-name">App-detection trigger</span>
-          <span class="muted">Lock when a flagged app stays frontmost</span>
-        </div>
-      </div>
-      <div class="field">
-        <label for="app-delay">Delay (seconds)</label>
-        <input id="app-delay" type="number" min="1" step="1" value="10" />
-      </div>
-      <div class="field">
-        <label for="app-pause-behavior">Pause behavior</label>
-        <select id="app-pause-behavior">
-          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
-          <option value="pauseable">Pauseable — stops while paused</option>
-        </select>
-      </div>
-      <div class="flagged">
-        <div class="flagged-head">
-          <span class="field-label">Flagged apps</span>
-          <span id="flagged-count" class="muted">0</span>
-        </div>
-        <ul id="flagged-list" class="flagged-list"></ul>
-        <div class="add-row">
-          <select id="running-apps-select"><option value="">Add from running apps…</option></select>
-          <button id="add-from-running" type="button">Add</button>
-        </div>
-        <div class="add-row">
-          <input id="manual-name" type="text" placeholder="App name" />
-          <input id="manual-bundle" type="text" placeholder="Bundle ID" />
-          <button id="add-manual" type="button">Add</button>
-        </div>
-      </div>
-      <div class="flagged" id="android-apps-block">
-        <div class="flagged-head">
-          <span class="field-label">Flagged Android apps</span>
-          <span id="android-apps-count" class="muted">0</span>
-        </div>
-        <ul id="android-apps-list" class="flagged-list"></ul>
-        <div class="add-row">
-          <input id="android-app-name" type="text" placeholder="Display name" />
-          <input id="android-app-package" type="text" placeholder="Package (com.example.app)" />
-          <button id="android-app-add" type="button">Add</button>
-        </div>
-        <p class="muted">
-          Used only by the Android companion. Enter Android package names, not
-          macOS bundle IDs.
-        </p>
-      </div>
-    </div>
-
-    <div class="trigger-row" id="website-trigger-row">
-      <div class="trigger-head">
-        <label class="switch">
-          <input id="website-enabled" type="checkbox" />
-          <span class="switch-track"></span>
-        </label>
-        <div class="trigger-meta">
-          <span class="trigger-name">Website-detection trigger</span>
-          <span class="muted">Lock when a flagged website stays active in the browser</span>
-        </div>
-      </div>
-      <div class="field">
-        <label for="website-delay">Delay (seconds)</label>
-        <input id="website-delay" type="number" min="1" step="1" value="10" />
-      </div>
-      <div class="field">
-        <label for="website-pause-behavior">Pause behavior</label>
-        <select id="website-pause-behavior">
-          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
-          <option value="pauseable">Pauseable — stops while paused</option>
-        </select>
-      </div>
-      <div class="flagged">
-        <div class="flagged-head">
-          <span class="field-label">Flagged websites</span>
-          <span id="website-targets-count" class="muted">0</span>
-        </div>
-        <ul id="website-targets-list" class="flagged-list"></ul>
-        <div class="add-row">
-          <input id="website-domain-input" type="text" placeholder="e.g. *.youtube.com or youtube.com/shorts" />
-          <button id="website-add-domain" type="button">Add</button>
-        </div>
-        <p class="muted">
-          Add a hostname, a subdomain wildcard, or a path. Paths match that
-          path and anything under it (e.g. youtube.com/shorts).
-        </p>
-        <p class="muted extension-hint">
-          Install the Siren Guard browser extension via
-          <code>chrome://extensions</code> (Developer mode → Load unpacked →
-          <code>siren-guard-extension/</code>).
-        </p>
-      </div>
-      <div class="flagged content-rules" id="content-rules">
-        <div class="trigger-head">
-          <label class="switch">
-            <input id="content-enabled" type="checkbox" />
-            <span class="switch-track"></span>
-          </label>
-          <div class="trigger-meta">
-            <span class="trigger-name">Scan page content</span>
-            <span class="muted">Also lock when the page text matches your keywords. Pages are scanned inside the browser; the text is never sent to the app.</span>
+    <div class="trigger-panels">
+      <div
+        class="trigger-panel active"
+        id="trigger-panel-idle"
+        data-trigger-panel="idle"
+        role="tabpanel"
+        aria-labelledby="trigger-tab-idle"
+      >
+        <div class="trigger-row" id="idle-trigger-row">
+          <div class="trigger-head">
+            <label class="switch">
+              <input id="idle-enabled" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
+            <div class="trigger-meta">
+              <span class="trigger-name">Idle-timer trigger</span>
+              <span class="muted">Lock after the machine has been idle</span>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="idle-threshold">Idle threshold (seconds)</label>
+              <input id="idle-threshold" type="number" min="1" step="1" value="300" />
+            </div>
+            <div class="field">
+              <label for="idle-pause-behavior">Pause behavior</label>
+              <select id="idle-pause-behavior">
+                <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+                <option value="pauseable">Pauseable — stops while paused</option>
+              </select>
+            </div>
           </div>
         </div>
-        <div class="toggle-row">
-          <label class="switch">
-            <input id="content-adult-signals" type="checkbox" />
-            <span class="switch-track"></span>
-          </label>
-          <div class="toggle-meta">
-            <span class="toggle-label">Match adult-content labels (recommended)</span>
-            <span class="muted">Adult sites tag themselves with an RTA label or a rating="adult" meta tag. Normal sites never do, so this rarely misfires.</span>
+      </div>
+
+      <div
+        class="trigger-panel"
+        id="trigger-panel-app"
+        data-trigger-panel="app"
+        role="tabpanel"
+        aria-labelledby="trigger-tab-app"
+        hidden
+      >
+        <div class="trigger-row" id="app-trigger-row">
+          <div class="trigger-head">
+            <label class="switch">
+              <input id="app-enabled" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
+            <div class="trigger-meta">
+              <span class="trigger-name">App-detection trigger</span>
+              <span class="muted">Lock when a flagged app stays frontmost</span>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="app-delay">Delay (seconds)</label>
+              <input id="app-delay" type="number" min="1" step="1" value="10" />
+            </div>
+            <div class="field">
+              <label for="app-pause-behavior">Pause behavior</label>
+              <select id="app-pause-behavior">
+                <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+                <option value="pauseable">Pauseable — stops while paused</option>
+              </select>
+            </div>
+          </div>
+          <div class="flagged">
+            <div class="flagged-head">
+              <span class="field-label">Flagged apps</span>
+              <span id="flagged-count" class="muted">0</span>
+            </div>
+            <ul id="flagged-list" class="flagged-list"></ul>
+            <div class="add-row">
+              <select id="running-apps-select"><option value="">Add from running apps…</option></select>
+              <button id="add-from-running" type="button">Add</button>
+            </div>
+            <div class="add-row">
+              <input id="manual-name" type="text" placeholder="App name" />
+              <input id="manual-bundle" type="text" placeholder="Bundle ID" />
+              <button id="add-manual" type="button">Add</button>
+            </div>
+          </div>
+          <div class="flagged" id="android-apps-block">
+            <div class="flagged-head">
+              <span class="field-label">Flagged Android apps</span>
+              <span id="android-apps-count" class="muted">0</span>
+            </div>
+            <ul id="android-apps-list" class="flagged-list"></ul>
+            <div class="add-row">
+              <input id="android-app-name" type="text" placeholder="Display name" />
+              <input id="android-app-package" type="text" placeholder="Package (com.example.app)" />
+              <button id="android-app-add" type="button">Add</button>
+            </div>
+            <p class="muted">
+              Used only by the Android companion. Enter Android package names, not
+              macOS bundle IDs.
+            </p>
           </div>
         </div>
-        <div class="field">
-          <label for="content-sensitivity">Sensitivity</label>
-          <select id="content-sensitivity">
-            <option value="low">Low — needs a lot of evidence</option>
-            <option value="medium">Medium</option>
-            <option value="high">High — triggers more easily</option>
-          </select>
-        </div>
-        <p class="muted">
-          One word is never enough. A page needs at least two different strong
-          keywords and must reach the sensitivity score (high 6, medium 8,
-          low 12). A keyword counts if it is in the title, description or main
-          heading (double points) or appears at least 3 times in the text;
-          passing mentions are ignored. Strong = 3, weak = 1; weak keywords
-          only add points. Each exclude word found subtracts 2.
-        </p>
+      </div>
 
-        <div class="flagged-head">
-          <span class="field-label">Keywords</span>
-          <span id="content-keywords-count" class="muted">0</span>
-        </div>
-        <ul id="content-keywords-list" class="flagged-list"></ul>
-        <div class="add-row">
-          <input id="content-keyword-input" type="text" placeholder="e.g. porn, adult content, nud*" />
-          <select id="content-keyword-weight">
-            <option value="strong">Strong</option>
-            <option value="weak">Weak</option>
-          </select>
-          <button id="content-keyword-add" type="button">Add</button>
-        </div>
-        <p class="muted">
-          Whole words only (“sex” does not match “Sussex”). Use a phrase for
-          more precision, or <code>*</code> for word endings (<code>nud*</code>).
-          Mark ambiguous words like “adult” as weak.
-        </p>
+      <div
+        class="trigger-panel"
+        id="trigger-panel-website"
+        data-trigger-panel="website"
+        role="tabpanel"
+        aria-labelledby="trigger-tab-website"
+        hidden
+      >
+        <div class="trigger-row" id="website-trigger-row">
+          <div class="trigger-head">
+            <label class="switch">
+              <input id="website-enabled" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
+            <div class="trigger-meta">
+              <span class="trigger-name">Website-detection trigger</span>
+              <span class="muted">Lock when a flagged website stays active in the browser</span>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="website-delay">Delay (seconds)</label>
+              <input id="website-delay" type="number" min="1" step="1" value="10" />
+            </div>
+            <div class="field">
+              <label for="website-pause-behavior">Pause behavior</label>
+              <select id="website-pause-behavior">
+                <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+                <option value="pauseable">Pauseable — stops while paused</option>
+              </select>
+            </div>
+          </div>
+          <div class="flagged">
+            <div class="flagged-head">
+              <span class="field-label">Flagged websites</span>
+              <span id="website-targets-count" class="muted">0</span>
+            </div>
+            <ul id="website-targets-list" class="flagged-list"></ul>
+            <div class="add-row">
+              <input id="website-domain-input" type="text" placeholder="e.g. *.youtube.com or youtube.com/shorts" />
+              <button id="website-add-domain" type="button">Add</button>
+            </div>
+            <p class="muted">
+              Add a hostname, a subdomain wildcard, or a path. Paths match that
+              path and anything under it (e.g. youtube.com/shorts).
+            </p>
+            <p class="muted extension-hint">
+              Install the Siren Guard browser extension via
+              <code>chrome://extensions</code> (Developer mode → Load unpacked →
+              <code>siren-guard-extension/</code>).
+            </p>
+          </div>
+          <div class="flagged content-rules" id="content-rules">
+            <div class="trigger-head">
+              <label class="switch">
+                <input id="content-enabled" type="checkbox" />
+                <span class="switch-track"></span>
+              </label>
+              <div class="trigger-meta">
+                <span class="trigger-name">Scan page content</span>
+                <span class="muted">Also lock when the page text matches your keywords. Pages are scanned inside the browser; the text is never sent to the app.</span>
+              </div>
+            </div>
+            <div class="toggle-row">
+              <label class="switch">
+                <input id="content-adult-signals" type="checkbox" />
+                <span class="switch-track"></span>
+              </label>
+              <div class="toggle-meta">
+                <span class="toggle-label">Match adult-content labels (recommended)</span>
+                <span class="muted">Adult sites tag themselves with an RTA label or a rating="adult" meta tag. Normal sites never do, so this rarely misfires.</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="content-sensitivity">Sensitivity</label>
+              <select id="content-sensitivity">
+                <option value="low">Low — needs a lot of evidence</option>
+                <option value="medium">Medium</option>
+                <option value="high">High — triggers more easily</option>
+              </select>
+            </div>
+            <p class="muted">
+              One word is never enough. A page needs at least two different strong
+              keywords and must reach the sensitivity score (high 6, medium 8,
+              low 12). A keyword counts if it is in the title, description or main
+              heading (double points) or appears at least 3 times in the text;
+              passing mentions are ignored. Strong = 3, weak = 1; weak keywords
+              only add points. Each exclude word found subtracts 2.
+            </p>
 
-        <div class="flagged-head">
-          <span class="field-label">Exclude words</span>
-          <span id="content-exclude-count" class="muted">0</span>
-        </div>
-        <ul id="content-exclude-list" class="flagged-list"></ul>
-        <div class="add-row">
-          <input id="content-exclude-input" type="text" placeholder="e.g. per night, check-in, guests" />
-          <button id="content-exclude-add" type="button">Add</button>
-        </div>
+            <div class="flagged-head">
+              <span class="field-label">Keywords</span>
+              <span id="content-keywords-count" class="muted">0</span>
+            </div>
+            <ul id="content-keywords-list" class="flagged-list"></ul>
+            <div class="add-row">
+              <input id="content-keyword-input" type="text" placeholder="e.g. porn, adult content, nud*" />
+              <select id="content-keyword-weight">
+                <option value="strong">Strong</option>
+                <option value="weak">Weak</option>
+              </select>
+              <button id="content-keyword-add" type="button">Add</button>
+            </div>
+            <p class="muted">
+              Whole words only (“sex” does not match “Sussex”). Use a phrase for
+              more precision, or <code>*</code> for word endings (<code>nud*</code>).
+              Mark ambiguous words like “adult” as weak.
+            </p>
 
-        <div class="flagged-head">
-          <span class="field-label">Never scan these sites</span>
-          <span id="content-allow-count" class="muted">0</span>
-        </div>
-        <ul id="content-allow-list" class="flagged-list"></ul>
-        <div class="add-row">
-          <input id="content-allow-input" type="text" placeholder="e.g. booking.com" />
-          <button id="content-allow-add" type="button">Add</button>
+            <div class="flagged-head">
+              <span class="field-label">Exclude words</span>
+              <span id="content-exclude-count" class="muted">0</span>
+            </div>
+            <ul id="content-exclude-list" class="flagged-list"></ul>
+            <div class="add-row">
+              <input id="content-exclude-input" type="text" placeholder="e.g. per night, check-in, guests" />
+              <button id="content-exclude-add" type="button">Add</button>
+            </div>
+
+            <div class="flagged-head">
+              <span class="field-label">Never scan these sites</span>
+              <span id="content-allow-count" class="muted">0</span>
+            </div>
+            <ul id="content-allow-list" class="flagged-list"></ul>
+            <div class="add-row">
+              <input id="content-allow-input" type="text" placeholder="e.g. booking.com" />
+              <button id="content-allow-add" type="button">Add</button>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="trigger-row" id="guard-trigger-row">
-      <div class="trigger-head">
-        <label class="switch">
-          <input id="guard-enabled" type="checkbox" />
-          <span class="switch-track"></span>
-        </label>
-        <div class="trigger-meta">
-          <span class="trigger-name">Extension guard</span>
-          <span class="muted">Quit Chrome or Brave when the Siren Guard extension stops checking in (disabled, removed, or not allowed in Incognito)</span>
+      <div
+        class="trigger-panel"
+        id="trigger-panel-guard"
+        data-trigger-panel="guard"
+        role="tabpanel"
+        aria-labelledby="trigger-tab-guard"
+        hidden
+      >
+        <div class="trigger-row" id="guard-trigger-row">
+          <div class="trigger-head">
+            <label class="switch">
+              <input id="guard-enabled" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
+            <div class="trigger-meta">
+              <span class="trigger-name">Extension guard</span>
+              <span class="muted">Quit Chrome or Brave when the Siren Guard extension stops checking in (disabled, removed, or not allowed in Incognito)</span>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="guard-grace">Grace period (seconds, min 45)</label>
+              <input id="guard-grace" type="number" min="45" step="5" value="90" />
+            </div>
+            <div class="field">
+              <label for="guard-pause-behavior">Pause behavior</label>
+              <select id="guard-pause-behavior">
+                <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
+                <option value="pauseable">Pauseable — stops while paused</option>
+              </select>
+            </div>
+          </div>
+          <p class="muted" id="guard-status">Extension status: checking…</p>
         </div>
       </div>
-      <div class="field">
-        <label for="guard-grace">Grace period (seconds, min 45)</label>
-        <input id="guard-grace" type="number" min="45" step="5" value="90" />
-      </div>
-      <div class="field">
-        <label for="guard-pause-behavior">Pause behavior</label>
-        <select id="guard-pause-behavior">
-          <option value="not-pausable" selected>Not pausable — keeps monitoring while paused</option>
-          <option value="pauseable">Pauseable — stops while paused</option>
-        </select>
-      </div>
-      <p class="muted" id="guard-status">Extension status: checking…</p>
     </div>
 
     <button id="add-trigger" type="button" class="disabled-action" disabled>Add trigger — coming soon</button>
@@ -276,6 +375,85 @@ function initTriggersSection() {
   const guardGrace = document.getElementById('guard-grace');
   const guardPauseBehavior = document.getElementById('guard-pause-behavior');
   const guardStatus = document.getElementById('guard-status');
+  const triggerTabs = Array.from(document.querySelectorAll('.trigger-tab'));
+  const triggerPanels = Array.from(document.querySelectorAll('.trigger-panel'));
+  const TRIGGER_TAB_STORAGE_KEY = 'sirenGuard.triggerTab';
+
+  function activateTriggerPanel(name, persist = true) {
+    const target = triggerPanels.find(
+      (panel) => panel.dataset.triggerPanel === name
+    );
+    if (!target) return;
+
+    triggerPanels.forEach((panel) => {
+      const active = panel === target;
+      panel.classList.toggle('active', active);
+      panel.hidden = !active;
+    });
+
+    triggerTabs.forEach((tab) => {
+      const active = tab.dataset.triggerTab === name;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
+
+    if (persist) {
+      try {
+        localStorage.setItem(TRIGGER_TAB_STORAGE_KEY, name);
+      } catch {
+        // Storage unavailable; selection still works for this session.
+      }
+    }
+  }
+
+  function updateTriggerTabState(name, enabled) {
+    const tab = triggerTabs.find((entry) => entry.dataset.triggerTab === name);
+    const dot = tab?.querySelector('.trigger-tab-dot');
+    if (dot) {
+      dot.classList.toggle('on', Boolean(enabled));
+    }
+  }
+
+  triggerTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => {
+      activateTriggerPanel(tab.dataset.triggerTab);
+    });
+    tab.addEventListener('keydown', (event) => {
+      let nextIndex = index;
+      if (event.key === 'ArrowRight') {
+        nextIndex = (index + 1) % triggerTabs.length;
+      } else if (event.key === 'ArrowLeft') {
+        nextIndex = (index - 1 + triggerTabs.length) % triggerTabs.length;
+      } else if (event.key === 'Home') {
+        nextIndex = 0;
+      } else if (event.key === 'End') {
+        nextIndex = triggerTabs.length - 1;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      const nextTab = triggerTabs[nextIndex];
+      activateTriggerPanel(nextTab.dataset.triggerTab);
+      nextTab.focus();
+    });
+  });
+
+  let savedTriggerTab = null;
+  try {
+    savedTriggerTab = localStorage.getItem(TRIGGER_TAB_STORAGE_KEY);
+  } catch {
+    savedTriggerTab = null;
+  }
+  if (
+    !savedTriggerTab ||
+    !triggerPanels.some(
+      (panel) => panel.dataset.triggerPanel === savedTriggerTab
+    )
+  ) {
+    savedTriggerTab = 'idle';
+  }
+  activateTriggerPanel(savedTriggerTab, false);
 
   let flaggedApps = [];
   let androidApps = [];
@@ -592,7 +770,9 @@ function initTriggersSection() {
     idleEnabled.checked = Boolean(idle.enabled);
     idleThreshold.value = idle.thresholdSec != null ? idle.thresholdSec : 300;
     idlePauseBehavior.value = pauseBehaviorValue(idle.pauseBehavior);
+    updateTriggerTabState('idle', Boolean(idle.enabled));
     appEnabled.checked = Boolean(appDetection.enabled);
+    updateTriggerTabState('app', Boolean(appDetection.enabled));
     appDelay.value = appDetection.delaySec != null ? appDetection.delaySec : 10;
     appPauseBehavior.value = pauseBehaviorValue(appDetection.pauseBehavior);
     flaggedApps = Array.isArray(appDetection.flaggedApps)
@@ -615,6 +795,7 @@ function initTriggersSection() {
     websitePauseBehavior.value = pauseBehaviorValue(
       websiteDetection.pauseBehavior
     );
+    updateTriggerTabState('website', Boolean(websiteDetection.enabled));
     websiteTargets = Array.isArray(websiteDetection.targets)
       ? websiteDetection.targets.map((t) => String(t))
       : [];
@@ -642,6 +823,7 @@ function initTriggersSection() {
     guardEnabled.checked = Boolean(guard.enabled);
     guardGrace.value = guard.graceSec != null ? guard.graceSec : 90;
     guardPauseBehavior.value = pauseBehaviorValue(guard.pauseBehavior);
+    updateTriggerTabState('guard', Boolean(guard.enabled));
     syncing = false;
   }
 
