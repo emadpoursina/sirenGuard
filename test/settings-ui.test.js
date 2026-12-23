@@ -8,9 +8,9 @@ import { test, expect } from 'bun:test';
 //
 // Proves: section shells between Triggers and Reminder, the exact five
 // YouTube + three Instagram toggle labels writing through
-// `window.dashboard.updateSettings`, the Blocked channels block living
+// `window.dashboard.updateSettings`, the Allowed channels block living
 // inside `#section-youtube` (shared `parseChannelEntry`, whole
-// `blockedChannels` persistence), the script load order in settings.html,
+// `allowedChannels` persistence), the script load order in settings.html,
 // and the init calls from renderer/settings.js.
 
 const fs = require('node:fs');
@@ -158,28 +158,31 @@ test('T054: Instagram toggles write distractionControls.instagram.<key> through 
   expect(instagramSource).toContain('instagram[toggle.key] !== false');
 });
 
-// --- FR-005/FR-006: Blocked channels block lives inside #section-youtube ---
+// --- FR-005/FR-006: Allowed channels block lives inside #section-youtube ---
 
-test('T054: the Blocked channels block renders inside #section-youtube, not Instagram', () => {
+test('T054: the Allowed channels block renders inside #section-youtube, not Instagram', () => {
   // The YouTube init targets the YouTube shell's body.
   expect(youtubeSource).toContain("document.querySelector('#section-youtube .section-body')");
   // The block markup: head + count, list, text input, Add button.
-  expect(youtubeSource).toContain('id="blocked-channels-block"');
-  expect(youtubeSource).toContain('id="blocked-channels-count"');
-  expect(youtubeSource).toContain('id="blocked-channels-list"');
+  expect(youtubeSource).toContain('id="allowed-channels-block"');
+  expect(youtubeSource).toContain('id="allowed-channels-count"');
+  expect(youtubeSource).toContain('id="allowed-channels-list"');
+  expect(youtubeSource).toContain('>Allowed channels</span>');
   expect(youtubeSource).toContain(
-    '<input id="blocked-channel-input" type="text"'
+    '<input id="allowed-channel-input" type="text"'
   );
-  expect(youtubeSource).toContain('<button id="blocked-channel-add" type="button">Add</button>');
+  expect(youtubeSource).toContain('<button id="allowed-channel-add" type="button">Add</button>');
   // Remove button created per row.
   expect(youtubeSource).toContain("removeButton.textContent = 'Remove';");
   // Shared validation: the one source of truth, channel-rules.js.
   expect(youtubeSource).toContain('parseChannelEntry');
   expect(youtubeSource).toContain('typeof parseChannelEntry === \'function\'');
   // Persisted whole, not per-key.
-  expect(youtubeSource).toContain('await window.dashboard.updateSettings({ blockedChannels });');
+  expect(youtubeSource).toContain('await window.dashboard.updateSettings({ allowedChannels });');
+  // Default allowlist fallback comes from channel-rules.js.
+  expect(youtubeSource).toContain('defaultAllowedChannels');
   // The list lives in the YouTube section only.
-  expect(instagramSource.toLowerCase()).not.toContain('blocked');
+  expect(instagramSource.toLowerCase()).not.toContain('allowed');
   expect(instagramSource).not.toContain('parseChannelEntry');
 });
 

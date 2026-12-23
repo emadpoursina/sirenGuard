@@ -8,13 +8,16 @@ import {
   classifyInstagramRoute,
   SURFACE_SELECTORS,
   shouldHideForSurface,
-  shouldHideBlockedItem,
-  BLOCKED_ITEM_KINDS,
+  shouldHideDisallowedItem,
+  DISALLOWED_ITEM_KINDS,
   derivePageOwnerTokens,
   decideYouTubePage,
   decideInstagramPage,
 } from '../siren-guard-extension/distraction-rules.js';
-import { buildChannelIndex } from '../siren-guard-extension/channel-rules.js';
+import {
+  buildChannelIndex,
+  defaultAllowedChannels,
+} from '../siren-guard-extension/channel-rules.js';
 
 // Contracts: contracts/distraction-rules.md §1–§4 (FR-001–FR-003, FR-012,
 // SC-001, SC-004).
@@ -489,13 +492,15 @@ test('decideYouTubePage: the Shorts branch only fires on the shorts route', () =
   expect(decideYouTubePage().action).toBe('none');
 });
 
-// --- User story 3: blocked-channel hiding and page decisions (SC-003) ---
+// --- User story 3: allowlist hiding and page decisions (SC-003) ---
 
-const BLOCKED = '@blockedchannel';
-const BLOCKED_UC = 'UC:UCblockedchannel012345';
-const blockedIndex = () =>
+const ALLOWED = '@allowedchannel';
+const ALLOWED_UC = 'UC:UCallowedchannel012345';
+const DISALLOWED = '@blockedchannel';
+const DISALLOWED_UC = 'UC:UCblockedchannel012345';
+const allowedIndex = () =>
   buildChannelIndex([
-    { id: BLOCKED, label: BLOCKED, aliases: [BLOCKED_UC] },
+    { id: ALLOWED, label: ALLOWED, aliases: [ALLOWED_UC] },
   ]);
 
 function allTogglesOff() {
@@ -511,46 +516,78 @@ function allTogglesOff() {
   });
 }
 
-test('shouldHideBlockedItem: a blocked token in the descriptor hides the item', () => {
+test('shouldHideDisallowedItem: a channel not on the allowlist is hidden', () => {
   const descriptor = {
     kind: 'home-item',
-    href: `https://www.youtube.com/${BLOCKED}`,
-    hrefs: [`https://www.youtube.com/${BLOCKED}`, '/watch?v=abc'],
+    href: `https://www.youtube.com/${DISALLOWED}`,
+    hrefs: [`https://www.youtube.com/${DISALLOWED}`, '/watch?v=abc'],
   };
-  expect(shouldHideBlockedItem({ descriptor, index: blockedIndex() })).toBe(
+  expect(shouldHideDisallowedItem({ descriptor, index: allowedIndex() })).toBe(
     true
   );
   expect(
-    shouldHideBlockedItem({
-      descriptor: { kind: 'home-item', href: 'https://www.youtube.com/@someone' },
-      index: blockedIndex(),
+    shouldHideDisallowedItem({
+      descriptor: { kind: 'home-item', href: `https://www.youtube.com/${ALLOWED}` },
+      index: allowedIndex(),
     })
   ).toBe(false);
-  // Toggle state is irrelevant — channel blocking is toggle-independent.
+  // Toggle state is irrelevant — channel allowlisting is toggle-independent.
   expect(
-    shouldHideBlockedItem({
+    shouldHideDisallowedItem({
       descriptor,
-      index: blockedIndex(),
+      index: allowedIndex(),
       controls: allTogglesOff(),
     })
   ).toBe(true);
 });
 
-test('shouldHideBlockedItem: the channel-id alias form attributes too', () => {
+test('shouldHideDisallowedItem: the seeded allowlist lets its channels through and hides others', () => {
+  const index = buildChannelIndex(defaultAllowedChannels());
+  for (const handle of ['@fireship', '@jadimirmirani', '@networkchuck']) {
+    expect(
+      shouldHideDisallowedItem({
+        descriptor: {
+          kind: 'home-item',
+          href: `https://www.youtube.com/${handle}`,
+        },
+        index,
+      }),
+      `${handle} is allowed by default`
+    ).toBe(false);
+  }
   expect(
-    shouldHideBlockedItem({
-      descriptor: {
-        kind: 'sidebar-item',
-        href: `https://www.youtube.com/channel/${BLOCKED_UC.slice(3)}`,
-      },
-      index: blockedIndex(),
+    shouldHideDisallowedItem({
+      descriptor: { kind: 'home-item', href: 'https://www.youtube.com/@someoneelse' },
+      index,
     })
   ).toBe(true);
 });
 
-test('SC-003: blocked items hide on home, search, watch sidebar/end screen and shelves', () => {
-  const index = blockedIndex();
-  const href = `https://www.youtube.com/${BLOCKED}`;
+test('shouldHideDisallowedItem: the channel-id alias form attributes too', () => {
+  expect(
+    shouldHideDisallowedItem({
+      descriptor: {
+        kind: 'sidebar-item',
+        href: `https://www.youtube.com/channel/${ALLOWED_UC.slice(3)}`,
+      },
+      index: allowedIndex(),
+    })
+  ).toBe(false);
+  expect(
+    shouldHideDisallowedItem({
+      descriptor: {
+        kind: 'sidebar-item',
+        href: `https://www.youtube.com/channel/${DISALLOWED_UC.slice(3)}`,
+      },
+      index: allowedIndex(),
+    })
+  ).toBe(true);
+});
+
+test('SC-003: disallowed items hide on home, search, watch sidebar/end screen and shelves', () => {
+  const index = allowedIndex();
+  const href = `https://www.youtube.com/${DISALLOWED}`;
+  const allowedHref = `https://www.youtube.com/${ALLOWED}`;
   const surfaces = [
     { kind: 'home-item', route: 'home' },
     { kind: 'search-video', route: 'search' },
@@ -561,78 +598,80 @@ test('SC-003: blocked items hide on home, search, watch sidebar/end screen and s
   ];
   for (const surface of surfaces) {
     expect(
-      shouldHideBlockedItem({
+      shouldHideDisallowedItem({
         descriptor: { kind: surface.kind, href },
         index,
       }),
-      `${surface.kind} should hide a blocked item`
+      `${surface.kind} should hide a disallowed item`
     ).toBe(true);
     expect(
-      shouldHideBlockedItem({
-        descriptor: { kind: surface.kind, href: 'https://www.youtube.com/@free' },
+      shouldHideDisallowedItem({
+        descriptor: { kind: surface.kind, href: allowedHref },
         index,
       }),
-      `${surface.kind} should keep an unblocked item`
+      `${surface.kind} should keep an allowed item`
     ).toBe(false);
   }
 });
 
 test('SC-003 search edge case: the channel own result row never hides', () => {
   expect(
-    shouldHideBlockedItem({
+    shouldHideDisallowedItem({
       descriptor: {
         kind: 'search-channel-result',
-        href: `https://www.youtube.com/${BLOCKED}`,
+        href: `https://www.youtube.com/${DISALLOWED}`,
       },
-      index: blockedIndex(),
+      index: allowedIndex(),
     })
   ).toBe(false);
-  // ...while a video result for the same channel does hide.
+  // ...while a video result for the same disallowed channel does hide.
   expect(
-    shouldHideBlockedItem({
+    shouldHideDisallowedItem({
       descriptor: {
         kind: 'search-video',
-        href: `https://www.youtube.com/${BLOCKED}`,
+        href: `https://www.youtube.com/${DISALLOWED}`,
       },
-      index: blockedIndex(),
+      index: allowedIndex(),
     })
   ).toBe(true);
 });
 
-test('shouldHideBlockedItem degrades to false on bad input', () => {
-  expect(shouldHideBlockedItem()).toBe(false);
-  expect(shouldHideBlockedItem({ descriptor: null, index: blockedIndex() })).toBe(
-    false
-  );
+test('shouldHideDisallowedItem degrades to false on bad input', () => {
+  expect(shouldHideDisallowedItem()).toBe(false);
   expect(
-    shouldHideBlockedItem({
-      descriptor: { kind: 'home-item', href: `https://www.youtube.com/${BLOCKED}` },
+    shouldHideDisallowedItem({ descriptor: null, index: allowedIndex() })
+  ).toBe(false);
+  // Never synced: missing index enforces nothing.
+  expect(
+    shouldHideDisallowedItem({
+      descriptor: { kind: 'home-item', href: `https://www.youtube.com/${DISALLOWED}` },
       index: null,
     })
   ).toBe(false);
+  // Unattributable items (no channel token) stay visible.
   expect(
-    shouldHideBlockedItem({
+    shouldHideDisallowedItem({
       descriptor: { kind: 'home-item', href: '/watch?v=abc' },
-      index: blockedIndex(),
+      index: allowedIndex(),
     })
   ).toBe(false);
 });
 
-test('decideYouTubePage: a blocked channel route opens blocked, with every toggle off', () => {
+test('decideYouTubePage: a disallowed channel route opens blocked, with every toggle off', () => {
   expect(
     decideYouTubePage({
       route: 'channel',
       tokens: ['@blockedchannel'],
       controls: allTogglesOff(),
-      index: blockedIndex(),
-    }).action
-  ).toBe('blocked-page');
+      index: allowedIndex(),
+    })
+  ).toEqual({ action: 'blocked-page', reason: 'disallowed-channel' });
   expect(
     decideYouTubePage({
       route: 'channel',
-      tokens: ['@freechannel'],
+      tokens: ['@allowedchannel'],
       controls: allTogglesOff(),
-      index: blockedIndex(),
+      index: allowedIndex(),
     }).action
   ).toBe('none');
   expect(
@@ -640,63 +679,80 @@ test('decideYouTubePage: a blocked channel route opens blocked, with every toggl
       route: 'channel',
       tokens: [],
       controls: allTogglesOff(),
-      index: blockedIndex(),
+      index: allowedIndex(),
+    }).action
+  ).toBe('none');
+  // An explicit empty allowlist disallows every attributed channel.
+  expect(
+    decideYouTubePage({
+      route: 'channel',
+      tokens: ['@allowedchannel'],
+      controls: allTogglesOff(),
+      index: buildChannelIndex([]),
+    }).action
+  ).toBe('blocked-page');
+});
+
+test('decideYouTubePage: a disallowed owner blocks the watch route with no playback', () => {
+  expect(
+    decideYouTubePage({
+      route: 'watch',
+      tokens: [DISALLOWED_UC],
+      controls: allTogglesOff(),
+      index: allowedIndex(),
+    }).action
+  ).toBe('blocked-page');
+  expect(
+    decideYouTubePage({
+      route: 'watch',
+      tokens: [DISALLOWED],
+      controls: allTogglesOff(),
+      index: allowedIndex(),
+    }).action
+  ).toBe('blocked-page');
+  // The alias token counts as the allowed owner.
+  expect(
+    decideYouTubePage({
+      route: 'watch',
+      tokens: [ALLOWED_UC],
+      controls: allTogglesOff(),
+      index: allowedIndex(),
+    }).action
+  ).toBe('none');
+  expect(
+    decideYouTubePage({
+      route: 'watch',
+      tokens: [ALLOWED],
+      controls: allTogglesOff(),
+      index: allowedIndex(),
     }).action
   ).toBe('none');
 });
 
-test('decideYouTubePage: a blocked owner blocks the watch route with no playback', () => {
-  expect(
-    decideYouTubePage({
-      route: 'watch',
-      tokens: [BLOCKED_UC],
-      controls: allTogglesOff(),
-      index: blockedIndex(),
-    }).action
-  ).toBe('blocked-page');
-  // The alias token counts as the owner.
-  expect(
-    decideYouTubePage({
-      route: 'watch',
-      tokens: ['@blockedchannel'],
-      controls: allTogglesOff(),
-      index: blockedIndex(),
-    }).action
-  ).toBe('blocked-page');
-  expect(
-    decideYouTubePage({
-      route: 'watch',
-      tokens: ['@freechannel'],
-      controls: allTogglesOff(),
-      index: blockedIndex(),
-    }).action
-  ).toBe('none');
-});
-
-test('decideYouTubePage: blocked Shorts are blocked even with every toggle off', () => {
+test('decideYouTubePage: disallowed Shorts are blocked even with every toggle off', () => {
   expect(
     decideYouTubePage({
       route: 'shorts',
       tokens: ['@blockedchannel'],
       controls: allTogglesOff(),
-      index: blockedIndex(),
+      index: allowedIndex(),
     }).action
   ).toBe('blocked-page');
-  // Blocked wins over hideShorts when both apply.
+  // Disallowed wins over hideShorts when both apply.
   expect(
     decideYouTubePage({
       route: 'shorts',
       tokens: ['@blockedchannel'],
       controls: controls(),
-      index: blockedIndex(),
+      index: allowedIndex(),
     }).action
   ).toBe('blocked-page');
   expect(
     decideYouTubePage({
       route: 'shorts',
-      tokens: ['@freechannel'],
+      tokens: ['@allowedchannel'],
       controls: allTogglesOff(),
-      index: blockedIndex(),
+      index: allowedIndex(),
     }).action
   ).toBe('none');
 });
@@ -708,7 +764,7 @@ test('decideYouTubePage: other routes and a missing index stay neutral', () => {
         route,
         tokens: ['@blockedchannel'],
         controls: allTogglesOff(),
-        index: blockedIndex(),
+        index: allowedIndex(),
       }).action
     ).toBe('none');
   }
@@ -1037,7 +1093,7 @@ test('T049: pauseAllVideos fires only for a route whose containers were hidden',
 // --- Phase 11 convergence: critic criticals C1 (T051) and C3 (T053) ---
 
 // T053: owner-token derivation — which page sources may identify THIS
-// page's owner — and the blocked-Shorts decision those tokens feed.
+// page's owner — and the disallowed-Shorts decision those tokens feed.
 test('T053: derivePageOwnerTokens takes path, bylines and canonical per route', () => {
   // Channel route: path + owner bylines + canonical all count (deduped).
   expect(
@@ -1047,7 +1103,7 @@ test('T053: derivePageOwnerTokens takes path, bylines and canonical per route', 
       ownerHrefs: ['/channel/UCblockedchannel012345'],
       canonicalHref: '/@name',
     })
-  ).toEqual(['@name', BLOCKED_UC]);
+  ).toEqual(['@name', DISALLOWED_UC]);
 
   // Watch route: bylines only — `/watch?v=` is not a channel form and the
   // canonical link is consulted only on channel/shorts routes.
@@ -1093,38 +1149,38 @@ test('T053: derivePageOwnerTokens takes path, bylines and canonical per route', 
   expect(derivePageOwnerTokens({ ownerHrefs: null })).toEqual([]);
 });
 
-test("T053: a blocked channel's Short page blocks with every toggle off", () => {
+test("T053: a disallowed channel's Short page blocks with every toggle off", () => {
   // Owner derived from the rendered Short DOM (path + canonical yield
   // nothing) → blocked-page with all eight toggles off: no playback.
   const tokens = derivePageOwnerTokens({
     route: 'shorts',
     pathname: '/shorts/abc123',
-    ownerHrefs: [`${BLOCKED}/shorts`],
+    ownerHrefs: [`${DISALLOWED}/shorts`],
     canonicalHref: 'https://www.youtube.com/shorts/abc123',
   });
-  expect(tokens).toEqual([BLOCKED]);
+  expect(tokens).toEqual([DISALLOWED]);
   expect(
     decideYouTubePage({
       route: 'shorts',
       tokens,
       controls: allTogglesOff(),
-      index: blockedIndex(),
+      index: allowedIndex(),
     })
-  ).toEqual({ action: 'blocked-page', reason: 'blocked-channel' });
+  ).toEqual({ action: 'blocked-page', reason: 'disallowed-channel' });
 
-  // Someone else's Short stays playable with every toggle off.
-  const freeTokens = derivePageOwnerTokens({
+  // An allowed channel's Short stays playable with every toggle off.
+  const allowedTokens = derivePageOwnerTokens({
     route: 'shorts',
     pathname: '/shorts/abc123',
-    ownerHrefs: ['/@freechannel/shorts'],
+    ownerHrefs: ['/@allowedchannel/shorts'],
     canonicalHref: 'https://www.youtube.com/shorts/abc123',
   });
   expect(
     decideYouTubePage({
       route: 'shorts',
-      tokens: freeTokens,
+      tokens: allowedTokens,
       controls: allTogglesOff(),
-      index: blockedIndex(),
+      index: allowedIndex(),
     })
   ).toEqual({ action: 'none', reason: null });
 });
@@ -1152,7 +1208,7 @@ test('T053: the live Shorts owner rows and the reel fallback are wired into the 
 // signal — live DOM 2026-12-21: each still is an <a> to `/watch?v=…` with
 // zero descendant anchors; its only owner signal is the plain-text author
 // byline (`span.ytp-modern-videowall-still-info-author`), which is not a
-// channel token source. Per-item blocked attribution on the wall is an
+// channel token source. Per-item disallowed attribution on the wall is an
 // operator-accepted known limitation (README + plan Risks); pinned here so
 // any future change is deliberate.
 test('T051: end-screen wall stills expose no channel token (documented limitation)', () => {
@@ -1164,13 +1220,13 @@ test('T051: end-screen wall stills expose no channel token (documented limitatio
     text: '25:3310 Days in VIETNAM Suitcase Monkey5.3M • 5y',
   };
   // No channel-form href anywhere in the descriptor → never hides as a
-  // blocked item, even with the blocked channel's own token in the index.
-  expect(shouldHideBlockedItem({ descriptor: wallDescriptor, index: blockedIndex() })).toBe(
-    false
-  );
+  // disallowed item, even with a non-empty allowlist index.
+  expect(
+    shouldHideDisallowedItem({ descriptor: wallDescriptor, index: allowedIndex() })
+  ).toBe(false);
   // The wall row set stays toggle-only: its rows are container rows, never
-  // BLOCKED_ITEM_KINDS-eligible item rows (contract §4).
-  expect(BLOCKED_ITEM_KINDS).not.toContain('end-screen-feed');
+  // DISALLOWED_ITEM_KINDS-eligible item rows (contract §4).
+  expect(DISALLOWED_ITEM_KINDS).not.toContain('end-screen-feed');
   const wallRows = SURFACE_SELECTORS.filter(
     (row) => row.surface === 'end-screen-feed'
   );
@@ -1184,15 +1240,15 @@ test('T051: end-screen wall stills expose no channel token (documented limitatio
       controls: controls({ youtube: { hideEndScreenFeed: true } }),
     })
   ).toBe(true);
-  // End-screen overlay CARDS keep their item-level blocked decision.
-  expect(BLOCKED_ITEM_KINDS).toContain('end-screen-item');
+  // End-screen overlay CARDS keep their item-level disallowed decision.
+  expect(DISALLOWED_ITEM_KINDS).toContain('end-screen-item');
   expect(
-    shouldHideBlockedItem({
+    shouldHideDisallowedItem({
       descriptor: {
         kind: 'end-screen-item',
-        hrefs: [`https://www.youtube.com/${BLOCKED}`],
+        hrefs: [`https://www.youtube.com/${DISALLOWED}`],
       },
-      index: blockedIndex(),
+      index: allowedIndex(),
     })
   ).toBe(true);
 });

@@ -163,7 +163,7 @@ function classifyInstagramRoute(pathname) {
 // throws nothing (degradation policy). `surface` names the toggle the row
 // serves, `kind` is the descriptor kind the DOM glue extracts. It carries
 // the four feed surfaces, the Shorts set, the Instagram nav buttons and
-// the per-item rows blocked-channel attribution runs against.
+// the per-item rows allowlist attribution runs against.
 const SURFACE_SELECTORS = [
   // Home feed: the home browse's rich-grid contents (research §4). The
   // grid's own shelves — including its Shorts shelf — go with the feed.
@@ -297,8 +297,8 @@ const SURFACE_SELECTORS = [
     kind: 'instagram-explore-tab',
   },
   { selector: 'a[href^="/explore"]', surface: 'instagram', kind: 'instagram-explore-tab' },
-  // Blocked-channel attribution rows — ONE card/result at a time, so a
-  // single blocked channel never takes another channel's content with it.
+  // Channel attribution rows — ONE card/result at a time, so a single
+  // disallowed channel never takes another channel's content with it.
   // The channel's own search result row is included with its exempt kind:
   // it never hides; its page is blocked on open instead (contract §4).
   { selector: 'ytd-rich-item-renderer', surface: 'blocked-item', kind: 'home-item' },
@@ -315,7 +315,7 @@ const SURFACE_SELECTORS = [
 // objects `{ kind, href?, classes?, text? }` — no DOM types here. Each
 // decision reads exactly its own toggle, so the eight surfaces are
 // independent by construction (FR-003, SC-001). `index` is accepted for
-// signature parity with `shouldHideBlockedItem`; toggle hiding never
+// signature parity with `shouldHideDisallowedItem`; toggle hiding never
 // consults it.
 function shouldHideForSurface({ descriptor, route, controls, index } = {}) {
   if (!descriptor || typeof descriptor !== 'object') {
@@ -357,13 +357,13 @@ function shouldHideForSurface({ descriptor, route, controls, index } = {}) {
   }
 }
 
-// Where per-item blocked-channel attribution applies (contract §4). These
-// are ITEM rows: container rows (home-feed, sidebar, end-screen-*) stay
-// toggle-only, because hiding a whole container on one blocked card would
-// hide other channels' content too. `search-channel-result` is deliberately
-// absent — the channel's own search result row never hides; its page is
-// blocked on open instead (the spec's search edge case).
-const BLOCKED_ITEM_KINDS = [
+// Where per-item allowlist attribution applies (contract §4). These are
+// ITEM rows: container rows (home-feed, sidebar, end-screen-*) stay
+// toggle-only, because hiding a whole container on one disallowed card
+// would hide an allowed channel's content too. `search-channel-result` is
+// deliberately absent — the channel's own search result row never hides;
+// its page is blocked on open instead (the spec's search edge case).
+const DISALLOWED_ITEM_KINDS = [
   'home-item',
   'search-video',
   'sidebar-item',
@@ -393,25 +393,42 @@ function descriptorChannelTokens(descriptor) {
   return tokens;
 }
 
-// Blocked-content decision (contract §4): hide iff any channel token found
-// in the descriptor's hrefs is in the index — independent of all eight
-// toggles (FR-007). Applies to item rows across home, search, watch
-// (sidebar + end screens) and shelves on any route.
-function shouldHideBlockedItem({ descriptor, index } = {}) {
+function hasChannelIndex(index) {
+  return Boolean(
+    index &&
+      index.tokens &&
+      typeof index.tokens.has === 'function'
+  );
+}
+
+// Disallowed-content decision (contract §4): every channel is disallowed
+// unless it is in the allowlist index, so hide iff the descriptor exposes
+// channel token(s) and none of them is allowed — independent of all eight
+// toggles. Applies to item rows across home, search, watch (sidebar + end
+// screens) and shelves on any route. An unattributable item (no channel
+// token) stays visible, and a missing index (never synced) enforces
+// nothing — both degradation rules keep markup drift from breaking the page.
+function shouldHideDisallowedItem({ descriptor, index } = {}) {
   if (!descriptor || typeof descriptor !== 'object') {
     return false;
   }
   const kind = descriptor.kind;
-  if (typeof kind !== 'string' || BLOCKED_ITEM_KINDS.indexOf(kind) === -1) {
+  if (typeof kind !== 'string' || DISALLOWED_ITEM_KINDS.indexOf(kind) === -1) {
+    return false;
+  }
+  if (!hasChannelIndex(index)) {
     return false;
   }
   const tokens = descriptorChannelTokens(descriptor);
+  if (tokens.length === 0) {
+    return false;
+  }
   for (const token of tokens) {
     if (channelIndexHas(index, token)) {
-      return true;
+      return false;
     }
   }
-  return false;
+  return true;
 }
 
 // Which page sources may identify THIS page's owner (contract §5): the
@@ -446,9 +463,11 @@ function derivePageOwnerTokens(options) {
   return tokens;
 }
 
-// Page-level decision (contract §5). Blocked-channel branches (US3) run
-// first because channel blocking is toggle-independent: the route's owner
-// token in the index blocks the page even with every toggle off.
+// Page-level decision (contract §5). The allowlist branch runs first
+// because channel blocking is toggle-independent: when the route's owner
+// token(s) are not on the allowlist, the page is blocked even with every
+// toggle off. No attributed token (drifted markup) or a missing index
+// (never synced) stays neutral.
 function decideYouTubePage({ route, tokens, controls, index } = {}) {
   const currentRoute = typeof route === 'string' ? route : '';
   const list =
@@ -458,14 +477,17 @@ function decideYouTubePage({ route, tokens, controls, index } = {}) {
         ? tokens.filter((token) => typeof token === 'string' && token)
         : [];
 
-  const blocked = list.some((token) => channelIndexHas(index, token));
+  const indexReady = hasChannelIndex(index);
+  const allowed =
+    indexReady && list.some((token) => channelIndexHas(index, token));
+  const disallowed = indexReady && list.length > 0 && !allowed;
   if (
-    blocked &&
+    disallowed &&
     (currentRoute === 'channel' ||
       currentRoute === 'watch' ||
       currentRoute === 'shorts')
   ) {
-    return { action: 'blocked-page', reason: 'blocked-channel' };
+    return { action: 'blocked-page', reason: 'disallowed-channel' };
   }
 
   if (currentRoute === 'shorts') {
@@ -507,8 +529,8 @@ if (typeof module !== 'undefined' && module.exports) {
     classifyInstagramRoute,
     SURFACE_SELECTORS,
     shouldHideForSurface,
-    shouldHideBlockedItem,
-    BLOCKED_ITEM_KINDS,
+    shouldHideDisallowedItem,
+    DISALLOWED_ITEM_KINDS,
     derivePageOwnerTokens,
     decideYouTubePage,
     decideInstagramPage,

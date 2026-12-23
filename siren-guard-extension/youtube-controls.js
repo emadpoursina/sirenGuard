@@ -25,7 +25,7 @@
   const URL_CHECK_MS = 1000;
   const OBSERVER_DEBOUNCE_MS = 500;
 
-  // Owner attribution for blocked-page decisions: only the page's own
+  // Owner attribution for allowlist page decisions: only the page's own
   // channel links count — never a recommendation link elsewhere on the page.
   // Shorts rows re-derived against the live `/shorts` DOM (2026-12-21,
   // T053): the owner link renders as `a[href^="/@"]` (href `/@name/shorts`)
@@ -247,8 +247,8 @@
   // Channel pages pair their tokens naturally: the visited URL carries one
   // channel form (`/@name`, `/c/name`, `/user/name`, `/channel/UC…`) while
   // `<link rel="canonical">` carries another, and the pair now covers ANY
-  // two distinct forms (T052). The pair is only sent when it touches a
-  // blocked token — the background worker re-checks its own cached index
+  // two distinct forms (T052). The pair is only sent when it touches an
+  // allowed token — the background worker re-checks its own cached index
   // before any POST (contract §6).
   function maybeLearnAlias() {
     if (!index || typeof extractAliasPair !== 'function') {
@@ -263,11 +263,11 @@
       if (!pair) {
         return;
       }
-      const touchesBlocked =
+      const touchesAllowed =
         (typeof indexHas === 'function' &&
           (indexHas(index, pair.handle) || indexHas(index, pair.channelId))) ||
         false;
-      if (!touchesBlocked) {
+      if (!touchesAllowed) {
         return;
       }
       // One message per page + pair: apply() runs on every mutation, and a
@@ -387,7 +387,7 @@
       const nextHidden = new Set();
 
       // A row set may match the same element twice (a container row and a
-      // blocked-item row); hiding is the OR across every row's decisions —
+      // channel-item row); hiding is the OR across every row's decisions —
       // "hide iff either function says hide" (contract §4).
       for (const row of SURFACE_SELECTORS) {
         for (const element of queryAll(row.selector)) {
@@ -399,10 +399,10 @@
               controls,
               index,
             });
-            const hideBlocked =
-              typeof shouldHideBlockedItem === 'function' &&
-              shouldHideBlockedItem({ descriptor, index });
-            if (hideToggle || hideBlocked) {
+            const hideDisallowed =
+              typeof shouldHideDisallowedItem === 'function' &&
+              shouldHideDisallowedItem({ descriptor, index });
+            if (hideToggle || hideDisallowed) {
               nextHidden.add(element);
             }
           } catch {
@@ -422,7 +422,7 @@
       hiddenElements = nextHidden;
 
       // Page-level state runs last: it owns the route's content containers
-      // and the "Blocked by Siren Guard" notice.
+      // and the "Blocked by Siren Guard" notice for disallowed channels.
       applyPageState(route);
     } catch {
       // Degrades to "surface not hidden" — never a broken page.
@@ -471,21 +471,22 @@
     }
     if (payload) {
       controls = normalizeDistractionControls(payload.toggles);
+      const allowedChannels = Array.isArray(payload.allowedChannels)
+        ? payload.allowedChannels
+        : typeof defaultAllowedChannels === 'function'
+          ? defaultAllowedChannels()
+          : [];
       index =
         typeof buildChannelIndex === 'function'
-          ? buildChannelIndex(
-              Array.isArray(payload.blockedChannels)
-                ? payload.blockedChannels
-                : []
-            )
+          ? buildChannelIndex(allowedChannels)
           : null;
     } else {
       // Never synced: enforce nothing (matches today's `targets = []`).
       controls = null;
       index = null;
     }
-    // A fresh payload may have just blocked this channel — allow one new
-    // alias message per sync cycle.
+    // A fresh payload may have just allowed or disallowed this channel —
+    // allow one new alias message per sync cycle.
     lastAliasPairKey = '';
     apply();
   }

@@ -37,12 +37,12 @@ let targets = [];
 // Rules for the page-content trigger; null when it is off in the app.
 let contentRules = null;
 let contentRulesKey = 'null';
-// The distraction payload (`{ toggles, blockedChannels }`); null until the
+// The distraction payload (`{ toggles, allowedChannels }`); null until the
 // first successful fetch. The extension stores nothing durably — this cache
 // re-syncs from `/sites` exactly like `targets` does.
 let distractionRules = null;
 let distractionRulesKey = 'null';
-// Runtime index over the blocked tokens, rebuilt on every payload change.
+// Runtime index over the allowed tokens, rebuilt on every payload change.
 let distractionIndex = buildChannelIndex([]);
 let rulesLoaded = false;
 // tabId -> { url, hostname, matched } as last reported by content.js.
@@ -105,7 +105,11 @@ function applyDistractionRules(raw) {
     raw && typeof raw === 'object'
       ? {
           toggles: normalizeDistractionControls(raw.toggles),
-          blockedChannels: normalizeBlockedChannels(raw.blockedChannels),
+          allowedChannels: normalizeAllowedChannels(
+            Array.isArray(raw.allowedChannels)
+              ? raw.allowedChannels
+              : defaultAllowedChannels()
+          ),
         }
       : null;
   const key = JSON.stringify(next);
@@ -114,7 +118,7 @@ function applyDistractionRules(raw) {
   }
   distractionRules = next;
   distractionRulesKey = key;
-  distractionIndex = buildChannelIndex(next ? next.blockedChannels : []);
+  distractionIndex = buildChannelIndex(next ? next.allowedChannels : []);
   notifyTabsRulesChanged();
 }
 
@@ -190,18 +194,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'siren-guard:learn-channel-alias') {
     // Gated alias learning (contracts/channel-rules.md §6): the pair —
     // two distinct channel tokens in any of the four URL forms (T052) —
-    // only travels to the app when it touches a token the cached index
-    // already knows — no traffic for ordinary browsing. An unreachable app
+    // only travels to the app when it touches a token on the cached
+    // allowlist — no traffic for ordinary browsing. An unreachable app
     // makes this POST fail silently, exactly like every other one.
     const pair = message.pair;
     if (pair && typeof pair === 'object') {
       const handle = typeof pair.handle === 'string' ? pair.handle : null;
       const channelId =
         typeof pair.channelId === 'string' ? pair.channelId : null;
-      const touchesBlocked = [handle, channelId].some(
+      const touchesAllowed = [handle, channelId].some(
         (token) => token && indexHas(distractionIndex, token)
       );
-      if (touchesBlocked) {
+      if (touchesAllowed) {
         postJson('/channel-alias', {
           handle: handle || undefined,
           channelId: channelId || undefined,

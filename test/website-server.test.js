@@ -1,5 +1,6 @@
 import { test, expect, mock, beforeEach, afterEach } from 'bun:test';
 import http from 'http';
+import { defaultAllowedChannels } from '../siren-guard-extension/channel-rules.js';
 
 const siteMatchCalls = [];
 const siteLeaveCalls = [];
@@ -28,7 +29,7 @@ const defaultPayload = {
     },
     instagram: { followingOnly: true, hideReelsTab: true, hideExploreTab: true },
   },
-  blockedChannels: [],
+  allowedChannels: defaultAllowedChannels(),
 };
 
 let distractionRules = JSON.parse(JSON.stringify(defaultPayload));
@@ -222,7 +223,7 @@ test('GET /sites serves the additive distraction section beside unchanged keys',
   expect(res.body.distraction).toEqual(defaultPayload);
   expect(res.body.distraction.toggles.youtube.hideShorts).toBe(true);
   expect(res.body.distraction.toggles.instagram.followingOnly).toBe(true);
-  expect(res.body.distraction.blockedChannels).toEqual([]);
+  expect(res.body.distraction.allowedChannels).toEqual(defaultAllowedChannels());
 });
 
 test('GET /sites distraction is always present, never null', async () => {
@@ -252,14 +253,14 @@ test('GET /sites passes the store distraction payload through unchanged', async 
         hideExploreTab: true,
       },
     },
-    blockedChannels: [
+    allowedChannels: [
       { id: '@name', label: '@Name', aliases: ['UC:UCabcdefghijklmnopqrstuv'] },
     ],
   };
   const res = await request('GET', '/sites');
   expect(res.body.distraction).toEqual(distractionRules);
   // The list rides the same loopback poll as targets/content.
-  expect(res.body.distraction.blockedChannels[0].id).toBe('@name');
+  expect(res.body.distraction.allowedChannels[0].id).toBe('@name');
 });
 
 test('POST /channel-alias forwards the pair to the store merge and replies ok', async () => {
