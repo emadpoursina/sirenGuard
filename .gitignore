@@ -22,3 +22,6 @@ docs/2. ai-workflows
 specs/*/evidence.md
 specs/*/evidence/
 
+# Local agent session artifacts (handoffs, critic/review reports)
+.agent/
+
