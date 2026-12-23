@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand -->
+    <color name="sg_brand">#B44628</color>
+
+    <!-- Light theme -->
+    <color name="sg_bg">#F5F5F7</color>
+    <color name="sg_surface">#FFFFFF</color>
+    <color name="sg_surface_variant">#EFEFF4</color>
+    <color name="sg_text">#1C1C1E</color>
+    <color name="sg_text_muted">#6E6E73</color>
+    <color name="sg_border">#D9D9E0</color>
+    <color name="sg_hairline">#ECECF0</color>
+    <color name="sg_accent">#B44628</color>
+    <color name="sg_accent_strong">#8F3520</color>
+    <color name="sg_on_accent">#FFFFFF</color>
+    <color name="sg_accent_container">#F7E5DE</color>
+    <color name="sg_accent_track">#E8CCC3</color>
+    <color name="sg_on_accent_container">#5A1D0F</color>
+    <color name="sg_success">#1E7B4F</color>
+    <color name="sg_success_container">#E3F3E9</color>
+    <color name="sg_on_success_container">#0E3B25</color>
+    <color name="sg_warn">#946200</color>
+    <color name="sg_warn_container">#FBF0D5</color>
+    <color name="sg_on_warn_container">#4A3100</color>
+    <color name="sg_error">#B3261E</color>
+    <color name="sg_on_error">#FFFFFF</color>
+    <color name="sg_error_container">#FBE8E6</color>
+    <color name="sg_on_error_container">#601410</color>
+</resources>

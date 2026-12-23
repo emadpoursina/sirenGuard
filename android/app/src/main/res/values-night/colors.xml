@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme -->
+    <color name="sg_bg">#121214</color>
+    <color name="sg_surface">#1C1C20</color>
+    <color name="sg_surface_variant">#26262B</color>
+    <color name="sg_text">#F5F5F7</color>
+    <color name="sg_text_muted">#A1A1AA</color>
+    <color name="sg_border">#3A3A42</color>
+    <color name="sg_hairline">#2A2A30</color>
+    <color name="sg_accent">#E48A70</color>
+    <color name="sg_accent_strong">#F2A28B</color>
+    <color name="sg_on_accent">#2A1009</color>
+    <color name="sg_accent_container">#47251B</color>
+    <color name="sg_accent_track">#6B3B2D</color>
+    <color name="sg_on_accent_container">#FFDAD0</color>
+    <color name="sg_success">#7AD6A2</color>
+    <color name="sg_success_container">#153729</color>
+    <color name="sg_on_success_container">#B7F2CF</color>
+    <color name="sg_warn">#F0C36A</color>
+    <color name="sg_warn_container">#3A2C0E</color>
+    <color name="sg_on_warn_container">#FFDF9E</color>
+    <color name="sg_error">#FFB4AB</color>
+    <color name="sg_on_error">#690005</color>
+    <color name="sg_error_container">#4E1F1B</color>
+    <color name="sg_on_error_container">#FFDAD6</color>
+</resources>

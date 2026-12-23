@@ -1,139 +1,146 @@
 package com.sirenguard.companion.ui
 
-import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
-import android.text.InputType
 import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.view.inputmethod.EditorInfo
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.sirenguard.companion.R
 import com.sirenguard.companion.detection.MonitorService
 import com.sirenguard.companion.pairing.PairingClient
 import com.sirenguard.companion.snapshot.PairingSession
 import com.sirenguard.companion.snapshot.SnapshotStore
+import android.content.Intent
 
 /** Pair screen: Mac IP/hostname, optional port (default 45118) and code. */
 class PairingActivity : AppCompatActivity() {
 
     private lateinit var store: SnapshotStore
-    private lateinit var hostInput: EditText
-    private lateinit var portInput: EditText
-    private lateinit var codeInput: EditText
-    private lateinit var pairButton: Button
-    private lateinit var statusText: TextView
+    private lateinit var hostLayout: TextInputLayout
+    private lateinit var portLayout: TextInputLayout
+    private lateinit var codeLayout: TextInputLayout
+    private lateinit var hostInput: TextInputEditText
+    private lateinit var portInput: TextInputEditText
+    private lateinit var codeInput: TextInputEditText
+    private lateinit var pairButton: MaterialButton
+    private lateinit var pairProgress: LinearProgressIndicator
+    private lateinit var pairErrorBanner: MaterialCardView
+    private lateinit var pairErrorText: android.widget.TextView
+    private lateinit var pairStatusText: android.widget.TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UiSupport.setupEdgeToEdge(this)
         store = SnapshotStore(this)
-        setContentView(buildView())
+        setContentView(R.layout.activity_pairing)
+        UiSupport.applySystemBarInsets(findViewById(R.id.pairingRoot))
+
+        hostLayout = findViewById(R.id.hostLayout)
+        portLayout = findViewById(R.id.portLayout)
+        codeLayout = findViewById(R.id.codeLayout)
+        hostInput = findViewById(R.id.hostInput)
+        portInput = findViewById(R.id.portInput)
+        codeInput = findViewById(R.id.codeInput)
+        pairButton = findViewById(R.id.pairButton)
+        pairProgress = findViewById(R.id.pairProgress)
+        pairErrorBanner = findViewById(R.id.pairErrorBanner)
+        pairErrorText = findViewById(R.id.pairErrorText)
+        pairStatusText = findViewById(R.id.pairStatusText)
+
+        portInput.setText(PairingSession.DEFAULT_PORT.toString())
+        pairButton.setOnClickListener { pair() }
+        codeInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                pair()
+                true
+            } else {
+                false
+            }
+        }
+
+        hostInput.doAfterTextChanged { hostLayout.error = null; hideError() }
+        portInput.doAfterTextChanged { portLayout.error = null; hideError() }
+        codeInput.doAfterTextChanged { codeLayout.error = null; hideError() }
     }
 
     override fun onResume() {
         super.onResume()
         val session = store.readSession()
         if (session != null) {
-            statusText.text = "Last synced: ${session.lastSyncedAt ?: "never"}" +
+            pairStatusText.visibility = View.VISIBLE
+            pairStatusText.text = "Last synced: ${session.lastSyncedAt ?: "never"}" +
                 (session.lastError?.let { "\nLast error: $it" } ?: "")
+        } else {
+            pairStatusText.visibility = View.GONE
         }
-    }
-
-    private fun buildView(): View {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-        }
-
-        val title = TextView(this).apply {
-            text = "Pair with your Mac"
-            textSize = 24f
-            setPadding(0, 0, 0, dp(12))
-        }
-
-        val help = TextView(this).apply {
-            text = "In Siren Guard on the Mac open Settings → General → Android LAN pairing and turn it on. " +
-                "Enter this Mac's LAN IP address (or hostname), the port, and the 32-character pairing code."
-            textSize = 14f
-            setPadding(0, 0, 0, dp(16))
-        }
-
-        hostInput = EditText(this).apply {
-            hint = "Mac IP or hostname (192.168.1.10)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-        }
-
-        portInput = EditText(this).apply {
-            hint = "Port"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(PairingSession.DEFAULT_PORT.toString())
-            setSingleLine(true)
-        }
-
-        codeInput = EditText(this).apply {
-            hint = "Pairing code"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setSingleLine(true)
-        }
-
-        pairButton = Button(this).apply {
-            text = "Pair"
-            setOnClickListener { pair() }
-        }
-
-        statusText = TextView(this).apply {
-            textSize = 14f
-            setPadding(0, dp(16), 0, 0)
-        }
-
-        layout.addView(title)
-        layout.addView(help)
-        layout.addView(hostInput)
-        layout.addView(portInput)
-        layout.addView(codeInput)
-        layout.addView(pairButton)
-        layout.addView(statusText)
-
-        return ScrollView(this).apply { addView(layout) }
     }
 
     private fun pair() {
+        hostLayout.error = null
+        portLayout.error = null
+        codeLayout.error = null
+        hideError()
+
         val host = hostInput.text.toString().trim()
         val port = portInput.text.toString().trim().toIntOrNull() ?: PairingSession.DEFAULT_PORT
         val code = codeInput.text.toString().trim()
 
         if (host.isEmpty()) {
-            statusText.text = "Enter the Mac's IP address or hostname."
+            hostLayout.error = "Enter the Mac's IP address or hostname."
+            hostInput.requestFocus()
             return
         }
         if (port !in 1..65535) {
-            statusText.text = "Port must be between 1 and 65535."
+            portLayout.error = "Port must be between 1 and 65535."
+            portInput.requestFocus()
             return
         }
         if (code.isEmpty()) {
-            statusText.text = "Enter the pairing code shown in Siren Guard settings."
+            codeLayout.error = "Enter the pairing code shown in Siren Guard settings."
+            codeInput.requestFocus()
             return
         }
 
-        pairButton.isEnabled = false
-        statusText.text = "Pairing…"
-
+        setLoading(true)
         Thread {
             val result = PairingClient().pullAndPersist(store, host, port, code)
             runOnUiThread {
-                pairButton.isEnabled = true
+                if (isFinishing) return@runOnUiThread
+                setLoading(false)
                 if (result.success && result.snapshot != null) {
-                    statusText.text = "Paired. Last synced: ${result.snapshot.syncedAt}"
+                    pairStatusText.visibility = View.VISIBLE
+                    pairStatusText.text = "Paired. Last synced: ${result.snapshot.syncedAt}"
                     MonitorService.start(this)
-                    startActivity(android.content.Intent(this, StatusActivity::class.java))
+                    startActivity(Intent(this, StatusActivity::class.java))
                     finish()
                 } else {
-                    statusText.text = result.error ?: "Pairing failed. Check the host, port and code."
+                    showError(result.error ?: "Pairing failed. Check the host, port and code.")
                 }
             }
         }.start()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun setLoading(loading: Boolean) {
+        pairButton.isEnabled = !loading
+        pairButton.text = if (loading) "Pairing…" else "Pair"
+        pairProgress.visibility = if (loading) View.VISIBLE else View.GONE
+        hostInput.isEnabled = !loading
+        portInput.isEnabled = !loading
+        codeInput.isEnabled = !loading
+    }
+
+    private fun showError(message: String) {
+        pairErrorText.text = message
+        pairErrorBanner.visibility = View.VISIBLE
+    }
+
+    private fun hideError() {
+        pairErrorBanner.visibility = View.GONE
+        pairErrorText.text = ""
+    }
 }

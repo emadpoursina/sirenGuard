@@ -3,11 +3,16 @@ package com.sirenguard.companion.ui
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
-import android.widget.EditText
-import android.widget.LinearLayout
+import android.view.LayoutInflater
+import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.sirenguard.companion.R
 import com.sirenguard.companion.snapshot.Snapshot
 
 /**
@@ -36,39 +41,27 @@ object FrictionGate {
         countdownSec: Int = COUNTDOWN_SEC,
         onConfirmed: () -> Unit,
     ) {
-        val layout = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+        val content = LayoutInflater.from(activity).inflate(R.layout.dialog_friction_gate, null)
+        val explanation = content.findViewById<TextView>(R.id.frictionExplanation)
+        val phraseLayout = content.findViewById<TextInputLayout>(R.id.phraseLayout)
+        val phraseInput = content.findViewById<TextInputEditText>(R.id.phraseInput)
+        val countdown = content.findViewById<TextView>(R.id.frictionCountdown)
+        val progress = content.findViewById<LinearProgressIndicator>(R.id.frictionProgress)
+
+        explanation.text = if (snapshot.phraseRequired) {
+            "Type the confirmation phrase from the Mac reminder settings, then wait for the countdown."
+        } else {
+            "No confirmation phrase is set on the Mac. Wait for the countdown to finish."
         }
+        phraseLayout.visibility = if (snapshot.phraseRequired) View.VISIBLE else View.GONE
+        phraseInput.doAfterTextChanged { phraseLayout.error = null }
 
-        val explanation = TextView(activity).apply {
-            text = if (snapshot.phraseRequired) {
-                "Type the confirmation phrase from the Mac reminder settings, then wait for the countdown."
-            } else {
-                "No confirmation phrase is set on the Mac. Wait for the countdown to finish."
-            }
-            textSize = 14f
-        }
+        progress.max = countdownSec.coerceAtLeast(1)
+        progress.progress = countdownSec.coerceAtLeast(0)
 
-        val phraseInput = EditText(activity).apply {
-            hint = "Confirmation phrase"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            visibility = if (snapshot.phraseRequired) android.view.View.VISIBLE else android.view.View.GONE
-        }
-
-        val countdown = TextView(activity).apply {
-            text = "Confirm in $countdownSec seconds"
-            textSize = 14f
-            setPadding(0, dp(activity, 12), 0, 0)
-        }
-
-        layout.addView(explanation)
-        layout.addView(phraseInput)
-        layout.addView(countdown)
-
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(actionLabel)
-            .setView(layout)
+            .setView(content)
             .setPositiveButton("Confirm", null)
             .setNegativeButton("Cancel", null)
             .create()
@@ -85,10 +78,12 @@ object FrictionGate {
                     if (!dialog.isShowing) return
                     if (remaining > 0) {
                         countdown.text = "Confirm in $remaining seconds"
+                        progress.setProgressCompat(remaining, true)
                         remaining -= 1
                         handler.postDelayed(this, 1_000L)
                     } else {
                         countdown.text = "Countdown complete"
+                        progress.setProgressCompat(0, true)
                         positive.isEnabled = true
                     }
                 }
@@ -100,7 +95,7 @@ object FrictionGate {
                 if (snapshot.phraseRequired &&
                     phraseInput.text.toString() != snapshot.confirmationPhrase
                 ) {
-                    phraseInput.error = "Phrase does not match"
+                    phraseLayout.error = "Phrase does not match"
                     return@setOnClickListener
                 }
                 dialog.dismiss()
@@ -113,7 +108,4 @@ object FrictionGate {
         }
         dialog.show()
     }
-
-    private fun dp(activity: Activity, value: Int): Int =
-        (value * activity.resources.displayMetrics.density).toInt()
 }

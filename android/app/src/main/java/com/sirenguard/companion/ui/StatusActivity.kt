@@ -1,20 +1,22 @@
 package com.sirenguard.companion.ui
 
-import androidx.appcompat.app.AppCompatActivity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.sirenguard.companion.R
 import com.sirenguard.companion.detection.MonitorRuntime
 import com.sirenguard.companion.detection.MonitorService
 import com.sirenguard.companion.detection.PauseController
 import com.sirenguard.companion.pairing.PairingClient
 import com.sirenguard.companion.pairing.PairingSync
-import com.sirenguard.companion.snapshot.Snapshot
 import com.sirenguard.companion.snapshot.SnapshotStore
 
 /** Read-only status screen. No add/edit/delete of lists and no panic button. */
@@ -23,18 +25,29 @@ class StatusActivity : AppCompatActivity() {
     private lateinit var store: SnapshotStore
     private lateinit var pauseController: PauseController
 
-    private lateinit var lastSynced: TextView
-    private lateinit var counts: TextView
     private lateinit var monitoring: TextView
+    private lateinit var statusDetail: TextView
+    private lateinit var statusDot: View
+    private lateinit var appsCount: TextView
+    private lateinit var sitesCount: TextView
+    private lateinit var statsRow: View
+    private lateinit var statsEmpty: TextView
+    private lateinit var lastSynced: TextView
+    private lateinit var errorBanner: MaterialCardView
     private lateinit var errorText: TextView
     private lateinit var permissions: LinearLayout
-    private lateinit var refreshButton: Button
-    private lateinit var startButton: Button
-    private lateinit var pauseButton: Button
-    private lateinit var quitButton: Button
+    private lateinit var refreshButton: MaterialButton
+    private lateinit var refreshProgress: LinearProgressIndicator
+    private lateinit var startButton: MaterialButton
+    private lateinit var pauseButton: MaterialButton
+    private lateinit var quitButton: MaterialButton
+    private lateinit var forgetButton: MaterialButton
+
+    private var refreshInFlight = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UiSupport.setupEdgeToEdge(this)
         store = SnapshotStore(this)
         pauseController = PauseController(this)
         MonitorRuntime.init(this)
@@ -43,7 +56,42 @@ class StatusActivity : AppCompatActivity() {
             finish()
             return
         }
-        setContentView(buildView())
+        setContentView(R.layout.activity_status)
+        UiSupport.applySystemBarInsets(findViewById(R.id.statusRoot))
+
+        monitoring = findViewById(R.id.monitoring)
+        statusDetail = findViewById(R.id.statusDetail)
+        statusDot = findViewById(R.id.statusDot)
+        appsCount = findViewById(R.id.appsCount)
+        sitesCount = findViewById(R.id.sitesCount)
+        statsRow = findViewById(R.id.statsRow)
+        statsEmpty = findViewById(R.id.statsEmpty)
+        lastSynced = findViewById(R.id.lastSynced)
+        errorBanner = findViewById(R.id.errorBanner)
+        errorText = findViewById(R.id.errorText)
+        permissions = findViewById(R.id.permissions)
+        refreshButton = findViewById(R.id.refreshButton)
+        refreshProgress = findViewById(R.id.refreshProgress)
+        startButton = findViewById(R.id.startButton)
+        pauseButton = findViewById(R.id.pauseButton)
+        quitButton = findViewById(R.id.quitButton)
+        forgetButton = findViewById(R.id.forgetButton)
+
+        startButton.setOnClickListener {
+            MonitorService.start(this@StatusActivity)
+            refresh()
+        }
+        refreshButton.setOnClickListener { refreshFromMac() }
+        pauseButton.setOnClickListener {
+            if (pauseController.isPaused()) {
+                pauseController.resume()
+                refresh()
+            } else {
+                showPausePicker()
+            }
+        }
+        quitButton.setOnClickListener { requestQuit() }
+        forgetButton.setOnClickListener { confirmForget() }
     }
 
     override fun onResume() {
@@ -62,84 +110,6 @@ class StatusActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildView(): View {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-        }
-
-        val title = TextView(this).apply {
-            text = "Siren Guard Companion"
-            textSize = 24f
-            setPadding(0, 0, 0, dp(12))
-        }
-
-        monitoring = TextView(this).apply { textSize = 16f }
-        lastSynced = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, 0) }
-        counts = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, 0) }
-        errorText = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, 0) }
-
-        startButton = Button(this).apply {
-            text = "Start monitoring"
-            setOnClickListener {
-                MonitorService.start(this@StatusActivity)
-                refresh()
-            }
-        }
-
-        refreshButton = Button(this).apply {
-            text = "Refresh from Mac"
-            setOnClickListener { refreshFromMac() }
-        }
-
-        pauseButton = Button(this).apply {
-            setOnClickListener { showPausePicker() }
-        }
-
-        quitButton = Button(this).apply {
-            text = "Quit monitoring"
-            setOnClickListener { requestQuit() }
-        }
-
-        permissions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(16), 0, dp(8))
-        }
-
-        layout.addView(title)
-        layout.addView(monitoring)
-        layout.addView(lastSynced)
-        layout.addView(counts)
-        layout.addView(errorText)
-        layout.addView(startButton)
-        layout.addView(refreshButton)
-        layout.addView(pauseButton)
-        layout.addView(quitButton)
-
-        val permissionTitle = TextView(this).apply {
-            text = "Permissions"
-            textSize = 18f
-            setPadding(0, dp(16), 0, dp(4))
-        }
-        layout.addView(permissionTitle)
-        layout.addView(permissions)
-
-        val forget = Button(this).apply {
-            text = "Forget pairing"
-            setOnClickListener { confirmForget() }
-        }
-        layout.addView(forget)
-
-        val footnote = TextView(this).apply {
-            text = "Lists are managed on the Mac. This screen only shows counts."
-            textSize = 12f
-            setPadding(0, dp(16), 0, 0)
-        }
-        layout.addView(footnote)
-
-        return ScrollView(this).apply { addView(layout) }
-    }
-
     private fun refresh() {
         val session = store.readSession()
         val snapshot = store.readSnapshot()
@@ -150,38 +120,57 @@ class StatusActivity : AppCompatActivity() {
         }
 
         val paused = pauseController.isPaused()
-        monitoring.text = when {
-            MonitorRuntime.monitoringEnabled && paused ->
-                "Paused — ${(pauseController.remainingMs() / 60_000L) + 1} min left"
-            MonitorRuntime.monitoringEnabled -> "Monitoring is on"
-            else -> "Monitoring is off. If Android stopped it, tap Start monitoring to restore."
-        }
-        lastSynced.text = "Last synced: ${session.lastSyncedAt ?: "never"}"
-        counts.text = if (snapshot == null) {
-            "No snapshot yet"
-        } else {
-            "Android apps: ${snapshot.androidApps.size} · Website patterns: ${snapshot.websiteTargets.size}"
-        }
-        errorText.text = session.lastError?.let { "Last error: $it" } ?: ""
-
-        startButton.visibility = if (MonitorRuntime.monitoringEnabled) View.GONE else View.VISIBLE
-        pauseButton.text = if (paused) "Resume monitoring" else "Pause monitoring"
-        pauseButton.setOnClickListener {
-            if (pauseController.isPaused()) {
-                pauseController.resume()
-                refresh()
-            } else {
-                showPausePicker()
+        val enabled = MonitorRuntime.monitoringEnabled
+        val dotColorRes = when {
+            enabled && paused -> {
+                monitoring.text = "Paused — ${(pauseController.remainingMs() / 60_000L) + 1} min left"
+                statusDetail.text = "Detection is paused until the timer ends or you resume."
+                R.color.sg_warn
             }
+            enabled -> {
+                monitoring.text = "Monitoring is on"
+                statusDetail.text = "Watching flagged Android apps and Chrome sites."
+                R.color.sg_success
+            }
+            else -> {
+                monitoring.text = "Monitoring is off"
+                statusDetail.text = "If Android stopped it, tap Start monitoring to restore."
+                R.color.sg_error
+            }
+        }
+        statusDot.backgroundTintList = ColorStateList.valueOf(UiSupport.color(this, dotColorRes))
+
+        lastSynced.text = "Last synced: ${session.lastSyncedAt ?: "never"}"
+        if (snapshot == null) {
+            statsRow.visibility = View.GONE
+            statsEmpty.visibility = View.VISIBLE
+        } else {
+            statsRow.visibility = View.VISIBLE
+            statsEmpty.visibility = View.GONE
+            appsCount.text = snapshot.androidApps.size.toString()
+            sitesCount.text = snapshot.websiteTargets.size.toString()
+        }
+        showError(session.lastError?.let { "Last error: $it" })
+
+        startButton.visibility = if (enabled) View.GONE else View.VISIBLE
+        if (paused) {
+            pauseButton.text = "Resume monitoring"
+            pauseButton.setIconResource(R.drawable.ic_play)
+        } else {
+            pauseButton.text = "Pause monitoring"
+            pauseButton.setIconResource(R.drawable.ic_pause)
         }
 
         PermissionsUi.render(this, permissions)
     }
 
     private fun refreshFromMac() {
+        if (refreshInFlight) return
         val session = store.readSession() ?: return
+        refreshInFlight = true
         refreshButton.isEnabled = false
-        errorText.text = "Refreshing…"
+        refreshProgress.visibility = View.VISIBLE
+        showError(null)
         Thread {
             val result = PairingClient().pullAndPersist(
                 store,
@@ -190,19 +179,32 @@ class StatusActivity : AppCompatActivity() {
                 session.pairingSecret,
             )
             runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                refreshInFlight = false
                 refreshButton.isEnabled = true
-                if (!result.success) {
-                    errorText.text = result.error ?: "Refresh failed. Keeping the last snapshot."
-                }
+                refreshProgress.visibility = View.GONE
                 refresh()
+                if (!result.success) {
+                    showError(result.error ?: "Refresh failed. Keeping the last snapshot.")
+                }
             }
         }.start()
+    }
+
+    private fun showError(message: String?) {
+        if (message.isNullOrBlank()) {
+            errorBanner.visibility = View.GONE
+            errorText.text = ""
+        } else {
+            errorText.text = message
+            errorBanner.visibility = View.VISIBLE
+        }
     }
 
     private fun showPausePicker() {
         val snapshot = store.readSnapshot() ?: return
         val labels = PauseController.ALLOWED_MINUTES.map { "$it minutes" }.toTypedArray()
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Pause monitoring")
             .setItems(labels) { _, which ->
                 val minutes = PauseController.ALLOWED_MINUTES[which]
@@ -230,7 +232,7 @@ class StatusActivity : AppCompatActivity() {
     }
 
     private fun confirmForget() {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Forget pairing?")
             .setMessage("This clears the local snapshot and stops detection. The Mac lists are unchanged.")
             .setPositiveButton("Forget") { _, _ ->
@@ -244,6 +246,4 @@ class StatusActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
             .show()
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

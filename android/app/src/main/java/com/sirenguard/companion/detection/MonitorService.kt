@@ -87,7 +87,7 @@ class MonitorService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.monitor_notification_title))
             .setContentText(getString(R.string.monitor_notification_text))
-            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setSmallIcon(R.drawable.ic_stat_siren)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

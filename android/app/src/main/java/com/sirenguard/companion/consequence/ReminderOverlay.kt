@@ -1,21 +1,28 @@
 package com.sirenguard.companion.consequence
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.sirenguard.companion.R
 import com.sirenguard.companion.snapshot.ReminderCopy
 import java.io.File
 
@@ -32,7 +39,7 @@ class ReminderOverlay(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private var root: View? = null
     private var completion: (() -> Unit)? = null
-    private var enableSkip: Runnable? = null
+    private var unlockTask: Runnable? = null
     private var finished = false
 
     fun canDraw(): Boolean = Settings.canDrawOverlays(context)
@@ -53,41 +60,112 @@ class ReminderOverlay(private val context: Context) {
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.argb(235, 8, 8, 8))
-            setPadding(64, 64, 64, 64)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(18, 18, 21), Color.rgb(8, 8, 10)),
+            )
+            setPadding(dp(24), dp(52), dp(24), dp(36))
             isClickable = true
         }
+
+        container.addView(buildBrandRow())
 
         val caption = TextView(context).apply {
             text = reminder.caption
             setTextColor(Color.WHITE)
-            textSize = 22f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 24)
+            setLineSpacing(0f, 1.25f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(18)
+            }
         }
 
-        val skip = Button(context).apply {
+        val hint = TextView(context).apply {
+            setTextColor(Color.argb(175, 255, 255, 255))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(12)
+            }
+        }
+
+        val skip = MaterialButton(context).apply {
             text = "Skip"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             isEnabled = false
+            cornerRadius = dp(26)
+            insetTop = 0
+            insetBottom = 0
+            minHeight = dp(52)
+            minimumHeight = dp(52)
+            setPadding(dp(36), 0, dp(36), 0)
+            backgroundTintList = skipBackgroundTint()
+            setTextColor(skipTextColors())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(52),
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(10)
+            }
             setOnClickListener { finish() }
         }
 
         val mediaView = buildMedia(reminder, mediaFile) {
-            skip.isEnabled = true
+            unlockSkip(skip, hint)
         }
 
         if (mediaView != null) {
-            container.addView(
-                mediaView,
-                LinearLayout.LayoutParams(
+            val mediaWrap = FrameLayout(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(20).toFloat()
+                    setColor(Color.rgb(26, 26, 30))
+                }
+                outlineProvider = ViewOutlineProvider.BACKGROUND
+                clipToOutline = true
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     0,
                     1f,
-                )
+                ).apply {
+                    topMargin = dp(14)
+                }
+            }
+            mediaWrap.addView(
+                mediaView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            container.addView(mediaWrap)
+        } else {
+            container.addView(
+                View(context),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
             )
         }
-        container.addView(caption)
+
+        if (reminder.caption.isNotBlank()) {
+            container.addView(caption)
+        }
+        container.addView(hint)
         container.addView(skip)
+        if (mediaView == null) {
+            container.addView(
+                View(context),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+            )
+        }
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -112,7 +190,7 @@ class ReminderOverlay(private val context: Context) {
             // Timed Skip for stills and missing clips. Videos keep the same
             // timer as a safety net: overlay VideoView on some OEMs never
             // fires onCompletion, so waiting only for the clip would trap Skip.
-            scheduleSkipUnlock(skip, minWatchMs(reminder.minWatchSec))
+            scheduleSkipUnlock(skip, hint, minWatchMs(reminder.minWatchSec))
             true
         } catch (_: Exception) {
             completion = null
@@ -120,15 +198,60 @@ class ReminderOverlay(private val context: Context) {
         }
     }
 
-    private fun scheduleSkipUnlock(skip: Button, delayMs: Long) {
-        enableSkip?.let { handler.removeCallbacks(it) }
-        val runnable = Runnable {
-            if (!finished) {
-                skip.isEnabled = true
+    private fun buildBrandRow(): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val mark = ImageView(context).apply {
+            setImageResource(R.drawable.ic_stat_siren)
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+        }
+        val label = TextView(context).apply {
+            text = "SIREN GUARD"
+            setTextColor(Color.argb(155, 255, 255, 255))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            letterSpacing = 0.12f
+            setPadding(dp(8), 0, 0, 0)
+        }
+        row.addView(mark)
+        row.addView(label)
+        return row
+    }
+
+    private fun scheduleSkipUnlock(skip: MaterialButton, hint: TextView, delayMs: Long) {
+        unlockTask?.let { handler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            private var remainingMs = delayMs
+
+            override fun run() {
+                if (finished) return
+                if (remainingMs <= 0L) {
+                    unlockTask = null
+                    skip.isEnabled = true
+                    hint.text = "Skip unlocked"
+                    return
+                }
+                val seconds = ((remainingMs + 999L) / 1000L).toInt()
+                hint.text = "Skip unlocks in ${seconds}s"
+                remainingMs -= 1_000L
+                handler.postDelayed(this, 1_000L)
             }
         }
-        enableSkip = runnable
-        handler.postDelayed(runnable, delayMs)
+        unlockTask = runnable
+        handler.post(runnable)
+    }
+
+    private fun unlockSkip(skip: MaterialButton, hint: TextView) {
+        unlockTask?.let { handler.removeCallbacks(it) }
+        unlockTask = null
+        if (finished) return
+        skip.isEnabled = true
+        hint.text = "Skip unlocked"
     }
 
     /** Removes the overlay without running the completion callback. */
@@ -148,8 +271,8 @@ class ReminderOverlay(private val context: Context) {
     }
 
     private fun removeRoot() {
-        enableSkip?.let { handler.removeCallbacks(it) }
-        enableSkip = null
+        unlockTask?.let { handler.removeCallbacks(it) }
+        unlockTask = null
         val view = root ?: return
         root = null
         runCatching { windowManager.removeView(view) }
@@ -191,9 +314,35 @@ class ReminderOverlay(private val context: Context) {
         return ImageView(context).apply {
             setImageBitmap(bitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
         }
     }
+
+    private fun skipBackgroundTint(): ColorStateList =
+        ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(),
+            ),
+            intArrayOf(
+                Color.rgb(42, 42, 46),
+                ContextCompat.getColor(context, R.color.sg_brand),
+            ),
+        )
+
+    private fun skipTextColors(): ColorStateList =
+        ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(),
+            ),
+            intArrayOf(
+                Color.rgb(142, 142, 147),
+                Color.WHITE,
+            ),
+        )
+
+    private fun dp(value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt()
 
     companion object {
         /**
