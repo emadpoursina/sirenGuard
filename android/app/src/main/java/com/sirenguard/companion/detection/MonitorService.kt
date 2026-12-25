@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -51,6 +52,11 @@ class MonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Re-post on every start so the notification appears right after the
+        // POST_NOTIFICATIONS permission is granted (and without the Android 12
+        // deferred-notification delay).
+        createChannel()
+        startForeground(NOTIFICATION_ID, buildNotification())
         return START_STICKY
     }
 
@@ -84,18 +90,21 @@ class MonitorService : Service() {
             Intent(this, StatusActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.monitor_notification_title))
             .setContentText(getString(R.string.monitor_notification_text))
             .setSmallIcon(R.drawable.ic_stat_siren)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 
     companion object {
-        private const val CHANNEL_ID = "siren_guard_monitoring"
+        private const val CHANNEL_ID = MonitorNotifications.CHANNEL_ID
         private const val NOTIFICATION_ID = 45118
 
         fun start(context: Context) {

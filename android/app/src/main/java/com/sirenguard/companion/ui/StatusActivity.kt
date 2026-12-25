@@ -1,17 +1,21 @@
 package com.sirenguard.companion.ui
 
+import android.Manifest
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.sirenguard.companion.R
+import com.sirenguard.companion.detection.MonitorNotifications
 import com.sirenguard.companion.detection.MonitorRuntime
 import com.sirenguard.companion.detection.MonitorService
 import com.sirenguard.companion.detection.PauseController
@@ -44,9 +48,20 @@ class StatusActivity : AppCompatActivity() {
     private lateinit var forgetButton: MaterialButton
 
     private var refreshInFlight = false
+    private var notificationPrompted = false
+    private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        notificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted && MonitorRuntime.monitoringEnabled) {
+                // Re-post the foreground notification now that Android allows it.
+                MonitorService.start(this)
+            }
+            refresh()
+        }
         UiSupport.setupEdgeToEdge(this)
         store = SnapshotStore(this)
         pauseController = PauseController(this)
@@ -79,6 +94,7 @@ class StatusActivity : AppCompatActivity() {
 
         startButton.setOnClickListener {
             MonitorService.start(this@StatusActivity)
+            requestNotificationPermission(force = true)
             refresh()
         }
         refreshButton.setOnClickListener { refreshFromMac() }
@@ -97,6 +113,12 @@ class StatusActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (store.isPaired()) {
+            if (MonitorRuntime.monitoringEnabled) {
+                // Keep the monitoring notification posted (including right after
+                // the permission was granted in system settings).
+                MonitorService.start(this)
+                requestNotificationPermission(force = false)
+            }
             refresh()
         }
     }
@@ -162,6 +184,16 @@ class StatusActivity : AppCompatActivity() {
         }
 
         PermissionsUi.render(this, permissions)
+    }
+
+    private fun requestNotificationPermission(force: Boolean) {
+        if (!MonitorNotifications.needsRuntimePermission(this)) return
+        if (!force && (notificationPrompted || MonitorNotifications.wasRuntimePermissionAsked(this))) {
+            return
+        }
+        notificationPrompted = true
+        MonitorNotifications.markRuntimePermissionAsked(this)
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun refreshFromMac() {

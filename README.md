@@ -194,6 +194,8 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Grant Usage Access (app detection), Accessibility (Chrome-only URL detection)
-and display over other apps (reminder overlay) on the phone's status screen.
+Grant Usage Access (app detection), Accessibility (Chrome-only URL detection),
+display over other apps (reminder overlay) and Notifications (the ongoing
+monitoring notification icon; Android 13+ prompts when monitoring starts) on the
+phone's status screen.
 No Device Admin, no Play Store, no cloud, and no Firefox support in v1.

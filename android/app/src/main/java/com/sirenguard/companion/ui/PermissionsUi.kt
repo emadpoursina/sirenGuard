@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.sirenguard.companion.R
 import com.sirenguard.companion.detection.ChromeAccessibilityService
+import com.sirenguard.companion.detection.MonitorNotifications
 import com.sirenguard.companion.detection.UsageMonitor
 
 /** Permission rows with an explanation and a deep link when something is missing. */
@@ -53,6 +54,12 @@ object PermissionsUi {
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:${activity.packageName}"),
                 ),
+            ),
+            PermissionItem(
+                title = "Notifications",
+                granted = MonitorNotifications.isVisible(activity),
+                description = "Required to show the monitoring notification icon. Without it Android hides the notification; detection keeps running.",
+                intent = MonitorNotifications.appNotificationSettings(activity),
             ),
         )
 

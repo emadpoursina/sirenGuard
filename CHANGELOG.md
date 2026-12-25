@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- Android companion now asks for the **Notifications** permission when monitoring starts (Android 13+), lists it as a required row on the status screen, and re-posts the monitoring notification immediately once allowed so its icon appears in the notification shade/status bar. Previously a fresh install never requested `POST_NOTIFICATIONS`, so the foreground-service notification was permanently blocked.
 - Status screen no longer stays on “Monitoring is off” after Start monitoring: the runtime flag is set before the foreground service binds.
 - Flagged Android apps that were stored with `name` instead of `displayName` keep their human label on the pairing snapshot.
 - Reminder Skip no longer stays disabled forever when an overlay `VideoView` never fires completion: Skip also unlocks after `minWatchSec` for videos, not only when the clip ends.
