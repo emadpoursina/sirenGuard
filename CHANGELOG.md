@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- YouTube **Hide Shorts** now also hides the channel page's **Shorts** tab (`yt-tab-shape[tab-title="Shorts"]`) and whole Shorts cards on a channel's Shorts tab (`/@handle/shorts`), instead of leaving the tab visible and an empty card slot behind. The `/shorts/<id>` player on the main site stays hidden as before.
 - Android companion now asks for the **Notifications** permission when monitoring starts (Android 13+), lists it as a required row on the status screen, and re-posts the monitoring notification immediately once allowed so its icon appears in the notification shade/status bar. Previously a fresh install never requested `POST_NOTIFICATIONS`, so the foreground-service notification was permanently blocked.
 - Status screen no longer stays on “Monitoring is off” after Start monitoring: the runtime flag is set before the foreground service binds.
 - Flagged Android apps that were stored with `name` instead of `displayName` keep their human label on the pairing snapshot.

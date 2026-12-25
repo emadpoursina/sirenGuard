@@ -251,16 +251,24 @@ const SURFACE_SELECTORS = [
     surface: 'shorts',
     kind: 'shorts-nav',
   },
-  {
-    selector: 'ytd-mini-guide-entry-renderer:has(a[aria-label="Shorts"])',
-    surface: 'shorts',
-    kind: 'shorts-nav',
-  },
+  // Channel-page Shorts tab (re-derived live 2026-12-23): the tab bar
+  // renders `<yt-tab-shape ... tab-title="Shorts">` — no anchor/href, so the
+  // guide/mini-guide rows above never matched it.
+  { selector: 'ytd-mini-guide-entry-renderer:has(a[aria-label="Shorts"])', surface: 'shorts', kind: 'shorts-nav' },
+  { selector: 'yt-tab-shape[tab-title="Shorts" i]', surface: 'shorts', kind: 'shorts-nav' },
+  { selector: 'tp-yt-paper-tab[tab-title="Shorts" i]', surface: 'shorts', kind: 'shorts-nav' },
   { selector: 'a[href^="/shorts"]', surface: 'shorts', kind: 'shorts-nav' },
   { selector: 'ytd-reel-shelf-renderer', surface: 'shorts', kind: 'shorts-shelf' },
   { selector: 'ytd-rich-shelf-renderer:has(a[href^="/shorts"])', surface: 'shorts', kind: 'shorts-shelf' },
   { selector: 'a[href^="/shorts/"]', surface: 'shorts', kind: 'shorts-link' },
   { selector: 'a[href="/shorts"]', surface: 'shorts', kind: 'shorts-link' },
+  // Whole Shorts card wrappers (channel Shorts tab `/@handle/shorts`,
+  // search grids and any list): hiding only the inner anchor leaves an
+  // empty card slot and its sibling thumbnail/text visible.
+  { selector: 'ytd-rich-item-renderer:has(a[href^="/shorts/"])', surface: 'shorts', kind: 'shorts-link' },
+  { selector: 'ytd-video-renderer:has(a[href^="/shorts/"])', surface: 'shorts', kind: 'shorts-link' },
+  { selector: 'ytd-grid-video-renderer:has(a[href^="/shorts/"])', surface: 'shorts', kind: 'shorts-link' },
+  { selector: 'yt-lockup-view-model:has(a[href^="/shorts/"])', surface: 'shorts', kind: 'shorts-link' },
   // The player route (page-level too — decideYouTubePage): reel-video
   // renderers of the /shorts/ route. Re-derived live (2026-12-21): on
   // `/shorts` the visible reel is `ytd-reel-video-renderer` (with

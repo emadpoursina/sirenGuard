@@ -1031,6 +1031,41 @@ test('T048: the Shorts nav rows cover the href-less guide endpoint', () => {
   expect(navRows.some((selector) => selector.includes('a[href^="/shorts"]'))).toBe(
     true
   );
+  // Channel-page tab bars (live markup, 2026-12-23): `<yt-tab-shape
+  // tab-title="Shorts">` has no anchor/href and must hide with hideShorts.
+  expect(navRows.some((selector) => selector.includes('yt-tab-shape'))).toBe(
+    true
+  );
+});
+
+test('T056: the Shorts link rows cover whole cards and the channel Shorts tab', () => {
+  const linkRows = SURFACE_SELECTORS.filter(
+    (row) => row.kind === 'shorts-link'
+  ).map((row) => row.selector);
+  // Channel Shorts tab `/@handle/shorts` renders Shorts inside
+  // `ytd-rich-item-renderer` cards; hiding only the inner anchor leaves the
+  // card slot visible. Hide the owning card wrapper.
+  expect(
+    linkRows.some((selector) =>
+      selector.startsWith('ytd-rich-item-renderer:has(a[href^="/shorts/"])')
+    )
+  ).toBe(true);
+  // The channel tab itself is not an anchor: `tab-title="Shorts"`.
+  const navRows = SURFACE_SELECTORS.filter(
+    (row) => row.kind === 'shorts-nav'
+  ).map((row) => row.selector);
+  expect(navRows).toContain('yt-tab-shape[tab-title="Shorts" i]');
+  // The channel route keeps the neutral page decision; hideShorts acts via
+  // the selector rows (links/player/cards) so allowed channel pages stay
+  // visible except for Shorts themselves.
+  expect(
+    decideYouTubePage({
+      route: 'channel',
+      tokens: [ALLOWED],
+      controls: shortsControls(true),
+      index: null,
+    }).action
+  ).toBe('none');
 });
 
 test('T048: the /shorts player rows cover the visible reel renderer', () => {
