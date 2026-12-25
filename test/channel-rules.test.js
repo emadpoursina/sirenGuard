@@ -3,7 +3,9 @@ import {
   parseChannelEntry,
   tokensFromHref,
   defaultAllowedChannels,
+  defaultBlockedChannels,
   normalizeAllowedChannels,
+  normalizeBlockedChannels,
   learnChannelAlias,
   buildChannelIndex,
   indexHas,
@@ -450,4 +452,18 @@ test('T052 §6: extractAliasPair pairs any two distinct forms', () => {
   expect(
     extractAliasPair({ url: '/@name', canonicalHref: '/@other' })
   ).toEqual({ handle: '@name', channelId: '@other' });
+});
+
+test('defaultBlockedChannels is empty and normalizeBlockedChannels mirrors allowlist normalization', () => {
+  expect(defaultBlockedChannels()).toEqual([]);
+  const list = normalizeBlockedChannels([
+    '@blocked',
+    'youtube.com/@Blocked',
+    'not a channel',
+    { id: 'C:legacy', label: 'legacy', aliases: [] },
+  ]);
+  expect(list).toEqual([
+    { id: '@blocked', label: '@blocked', aliases: [] },
+    { id: 'C:legacy', label: 'legacy', aliases: [] },
+  ]);
 });

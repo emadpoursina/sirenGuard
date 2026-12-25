@@ -1287,3 +1287,115 @@ test('T051: end-screen wall stills expose no channel token (documented limitatio
     })
   ).toBe(true);
 });
+
+// --- Blocklist overlay + Instagram Explore redirect ---
+
+const BLOCKED = '@blockedchannel';
+const blockedIndex = () =>
+  buildChannelIndex([{ id: BLOCKED, label: BLOCKED, aliases: [DISALLOWED_UC] }]);
+
+test('blocklist wins over the allowlist for item hiding', () => {
+  const descriptor = {
+    kind: 'home-item',
+    href: `https://www.youtube.com/${ALLOWED}`,
+  };
+  // The channel is on the allowlist, but also on the blocklist → hide.
+  expect(
+    shouldHideDisallowedItem({
+      descriptor,
+      index: allowedIndex(),
+      blockedIndex: buildChannelIndex([
+        { id: ALLOWED, label: ALLOWED, aliases: [] },
+      ]),
+    })
+  ).toBe(true);
+  // A blocklisted token hides even when another token is allowed.
+  expect(
+    shouldHideDisallowedItem({
+      descriptor: {
+        kind: 'home-item',
+        hrefs: [
+          `https://www.youtube.com/${ALLOWED}`,
+          `https://www.youtube.com/${BLOCKED}`,
+        ],
+      },
+      index: allowedIndex(),
+      blockedIndex: blockedIndex(),
+    })
+  ).toBe(true);
+  // Non-matching blocklist entries do not hide an allowed channel.
+  expect(
+    shouldHideDisallowedItem({
+      descriptor,
+      index: allowedIndex(),
+      blockedIndex: blockedIndex(),
+    })
+  ).toBe(false);
+});
+
+test('blocklist blocks a channel page/video even when it is also allowed', () => {
+  const both = buildChannelIndex([{ id: ALLOWED, label: ALLOWED, aliases: [] }]);
+  for (const route of ['channel', 'watch', 'shorts']) {
+    expect(
+      decideYouTubePage({
+        route,
+        tokens: [ALLOWED],
+        controls: allTogglesOff(),
+        index: allowedIndex(),
+        blockedIndex: both,
+      })
+    ).toEqual({ action: 'blocked-page', reason: 'blocked-channel' });
+  }
+  // Other routes stay neutral for a blocklisted token (only channel/watch/
+  // shorts pages carry a channel owner worth blocking).
+  expect(
+    decideYouTubePage({
+      route: 'home',
+      tokens: [ALLOWED],
+      controls: allTogglesOff(),
+      index: allowedIndex(),
+      blockedIndex: both,
+    }).action
+  ).toBe('none');
+});
+
+test('decideInstagramPage: Hide Explore redirects /explore to the following feed', () => {
+  expect(
+    decideInstagramPage({
+      route: 'explore',
+      controls: instagramControls(false, false, true),
+      switcherState: null,
+    })
+  ).toEqual({
+    action: 'redirect-following',
+    reason: 'hide-explore-tab',
+    url: 'https://www.instagram.com/?variant=following',
+  });
+  // Toggle off: /explore is not redirected.
+  expect(
+    decideInstagramPage({
+      route: 'explore',
+      controls: instagramControls(false, false, false),
+      switcherState: null,
+    }).action
+  ).toBe('none');
+  // Other routes are unaffected by the Explore toggle.
+  for (const route of ['home', 'reels', 'other']) {
+    expect(
+      decideInstagramPage({
+        route,
+        controls: instagramControls(false, false, true),
+        switcherState: null,
+      }).action
+    ).toBe('none');
+  }
+});
+
+test('instagram-controls wires the Explore redirect through location.replace', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'siren-guard-extension', 'instagram-controls.js'),
+    'utf8'
+  );
+  expect(source).toContain("decision.action === 'redirect-following'");
+  expect(source).toContain('window.location.replace(decision.url)');
+});

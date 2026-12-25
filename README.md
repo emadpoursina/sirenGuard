@@ -116,15 +116,21 @@ channel page once in the browser pairs its handle with its `/channel/UC…` id
 so the two forms merge into a single entry. Removing a channel blocks it
 everywhere again.
 
+The YouTube section also holds a **Blocked channels** list. Channels on this
+blocklist are blocked even when they are also on the allowlist. Adding a
+channel to one list removes it from the other.
+
 Enforcement lives entirely in the browser extension, on `youtube.com` and
 `instagram.com` only. Hidden surfaces get a `data-siren-guard-hidden`
 attribute (never the page's own inline styles, so restore is exact). Any
-channel not on the allowlist has its videos and Shorts hidden from Home,
-Subscriptions, search, the watch sidebar and end screens — independent of all
-eight toggles — and its channel page, videos and Shorts open to a **Blocked by
-Siren Guard** notice with no playback. Allowed channels keep their content and
-play normally. **Following only** holds Instagram's chronological following
-feed against its own feed switcher.
+channel not on the allowlist, and any channel on the blocklist, has its
+videos and Shorts hidden from Home, Subscriptions, search, the watch sidebar
+and end screens — independent of all eight toggles — and its channel page,
+videos and Shorts open to a **Blocked by Siren Guard** notice with no
+playback. Allowed channels keep their content and play normally. **Following
+only** holds Instagram's chronological following feed against its own feed
+switcher, and **Hide Explore tab** also redirects `/explore` to
+`https://www.instagram.com/?variant=following`.
 
 The extension keeps no settings of its own: changes reach an open browser
 through the existing loopback sync within about a minute (at most a page

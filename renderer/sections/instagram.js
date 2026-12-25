@@ -20,7 +20,7 @@ function initInstagramSection() {
     {
       key: 'hideExploreTab',
       label: 'Hide Explore tab',
-      hint: 'Hides the Explore navigation button. Typing the address still works.',
+      hint: 'Hides the Explore navigation button and redirects /explore to the following feed.',
     },
   ];
 

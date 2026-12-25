@@ -228,3 +228,20 @@ test('T054: settings.js invokes initYouTubeSection and initInstagramSection', ()
   expect(settingsSource).toContain('updateSettings,');
   expect(settingsSource).toContain('registerSection:');
 });
+
+test('T055: the Blocked channels block renders inside #section-youtube and persists', () => {
+  expect(youtubeSource).toContain('id="blocked-channels-block"');
+  expect(youtubeSource).toContain('id="blocked-channels-count"');
+  expect(youtubeSource).toContain('id="blocked-channels-list"');
+  expect(youtubeSource).toContain('>Blocked channels</span>');
+  expect(youtubeSource).toContain(
+    '<input id="blocked-channel-input" type="text"'
+  );
+  expect(youtubeSource).toContain(
+    '<button id="blocked-channel-add" type="button">Add</button>'
+  );
+  expect(youtubeSource).toContain(
+    'await window.dashboard.updateSettings({ blockedChannels });'
+  );
+  expect(youtubeSource).toContain('defaultBlockedChannels');
+});

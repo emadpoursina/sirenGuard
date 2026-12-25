@@ -412,11 +412,13 @@ function hasChannelIndex(index) {
 // Disallowed-content decision (contract §4): every channel is disallowed
 // unless it is in the allowlist index, so hide iff the descriptor exposes
 // channel token(s) and none of them is allowed — independent of all eight
-// toggles. Applies to item rows across home, search, watch (sidebar + end
-// screens) and shelves on any route. An unattributable item (no channel
-// token) stays visible, and a missing index (never synced) enforces
-// nothing — both degradation rules keep markup drift from breaking the page.
-function shouldHideDisallowedItem({ descriptor, index } = {}) {
+// toggles. A channel on the blocklist is hidden even when it is also on the
+// allowlist (the blocklist wins). Applies to item rows across home, search,
+// watch (sidebar + end screens) and shelves on any route. An unattributable
+// item (no channel token) stays visible, and a missing index (never synced)
+// enforces nothing — both degradation rules keep markup drift from breaking
+// the page.
+function shouldHideDisallowedItem({ descriptor, index, blockedIndex } = {}) {
   if (!descriptor || typeof descriptor !== 'object') {
     return false;
   }
@@ -424,11 +426,22 @@ function shouldHideDisallowedItem({ descriptor, index } = {}) {
   if (typeof kind !== 'string' || DISALLOWED_ITEM_KINDS.indexOf(kind) === -1) {
     return false;
   }
-  if (!hasChannelIndex(index)) {
+  const allowReady = hasChannelIndex(index);
+  const blockReady = hasChannelIndex(blockedIndex);
+  if (!allowReady && !blockReady) {
     return false;
   }
   const tokens = descriptorChannelTokens(descriptor);
   if (tokens.length === 0) {
+    return false;
+  }
+  if (
+    blockReady &&
+    tokens.some((token) => channelIndexHas(blockedIndex, token))
+  ) {
+    return true;
+  }
+  if (!allowReady) {
     return false;
   }
   for (const token of tokens) {
@@ -471,12 +484,13 @@ function derivePageOwnerTokens(options) {
   return tokens;
 }
 
-// Page-level decision (contract §5). The allowlist branch runs first
-// because channel blocking is toggle-independent: when the route's owner
-// token(s) are not on the allowlist, the page is blocked even with every
-// toggle off. No attributed token (drifted markup) or a missing index
-// (never synced) stays neutral.
-function decideYouTubePage({ route, tokens, controls, index } = {}) {
+// Page-level decision (contract §5). The channel branches run first
+// because channel blocking is toggle-independent: a blocked channel wins
+// even when it is also on the allowlist, and any route owner token(s) not
+// on the allowlist are blocked too — even with every toggle off. No
+// attributed token (drifted markup) or a missing index (never synced) stays
+// neutral.
+function decideYouTubePage({ route, tokens, controls, index, blockedIndex } = {}) {
   const currentRoute = typeof route === 'string' ? route : '';
   const list =
     typeof tokens === 'string'
@@ -484,17 +498,24 @@ function decideYouTubePage({ route, tokens, controls, index } = {}) {
       : Array.isArray(tokens)
         ? tokens.filter((token) => typeof token === 'string' && token)
         : [];
+  const blockableRoute =
+    currentRoute === 'channel' ||
+    currentRoute === 'watch' ||
+    currentRoute === 'shorts';
+
+  const blockIndexReady = hasChannelIndex(blockedIndex);
+  const blocked =
+    blockIndexReady &&
+    list.some((token) => channelIndexHas(blockedIndex, token));
+  if (blocked && blockableRoute) {
+    return { action: 'blocked-page', reason: 'blocked-channel' };
+  }
 
   const indexReady = hasChannelIndex(index);
   const allowed =
     indexReady && list.some((token) => channelIndexHas(index, token));
   const disallowed = indexReady && list.length > 0 && !allowed;
-  if (
-    disallowed &&
-    (currentRoute === 'channel' ||
-      currentRoute === 'watch' ||
-      currentRoute === 'shorts')
-  ) {
+  if (disallowed && blockableRoute) {
     return { action: 'blocked-page', reason: 'disallowed-channel' };
   }
 
@@ -510,10 +531,16 @@ function decideYouTubePage({ route, tokens, controls, index } = {}) {
   return { action: 'none', reason: null };
 }
 
+// The target for the Explore redirect (Instagram blockers). Kept exported so
+// the DOM glue never hardcodes the destination itself.
+const INSTAGRAM_EXPLORE_REDIRECT_URL =
+  'https://www.instagram.com/?variant=following';
+
 // Instagram page-level decision (contract §5). `switcherState` is accepted
 // for the DOM glue's re-assertion loop: while Following only is on, every
 // pass — including one that just saw Instagram's switcher show the
-// algorithmic feed — returns `force-following` (FR-009).
+// algorithmic feed — returns `force-following` (FR-009). With Hide Explore
+// tab on, the explore route redirects to the following feed home URL.
 function decideInstagramPage({ route, controls, switcherState } = {}) {
   const currentRoute = typeof route === 'string' ? route : '';
   const site = controls && typeof controls === 'object' ? controls : {};
@@ -521,6 +548,13 @@ function decideInstagramPage({ route, controls, switcherState } = {}) {
     site.instagram && typeof site.instagram === 'object' ? site.instagram : {};
   if (currentRoute === 'home' && instagram.followingOnly === true) {
     return { action: 'force-following', reason: 'following-only' };
+  }
+  if (currentRoute === 'explore' && instagram.hideExploreTab === true) {
+    return {
+      action: 'redirect-following',
+      reason: 'hide-explore-tab',
+      url: INSTAGRAM_EXPLORE_REDIRECT_URL,
+    };
   }
   return { action: 'none', reason: null };
 }
@@ -541,6 +575,7 @@ if (typeof module !== 'undefined' && module.exports) {
     DISALLOWED_ITEM_KINDS,
     derivePageOwnerTokens,
     decideYouTubePage,
+    INSTAGRAM_EXPLORE_REDIRECT_URL,
     decideInstagramPage,
   };
 }

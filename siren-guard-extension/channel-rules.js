@@ -201,6 +201,12 @@ function defaultAllowedChannels() {
   return normalizeAllowedChannels(DEFAULT_ALLOWED_CHANNEL_INPUTS);
 }
 
+// The seeded blocklist: empty. Channels added here are blocked even when
+// they also appear on the allowlist (blocklist takes precedence).
+function defaultBlockedChannels() {
+  return [];
+}
+
 // Validates every item through the entry rules (dropping invalids),
 // deduplicates by token across `id`s AND `aliases`, keeps the earliest
 // entry's label and unions aliases on collision. Output is always a plain
@@ -244,6 +250,12 @@ function normalizeAllowedChannels(raw) {
     label: entry.label,
     aliases: [...entry.aliases],
   }));
+}
+
+// The blocklist uses the exact same entry / dedup rules as the allowlist;
+// aliases are merged the same way so one channel stays one entry.
+function normalizeBlockedChannels(raw) {
+  return normalizeAllowedChannels(raw);
 }
 
 // Pure merge used by the store (which persists the result). `pair` carries
@@ -385,7 +397,9 @@ if (typeof module !== 'undefined' && module.exports) {
     tokensFromHref,
     canonicalToken,
     defaultAllowedChannels,
+    defaultBlockedChannels,
     normalizeAllowedChannels,
+    normalizeBlockedChannels,
     learnChannelAlias,
     buildChannelIndex,
     indexHas,

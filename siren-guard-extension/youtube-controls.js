@@ -71,6 +71,7 @@
   let payload = null;
   let controls = null;
   let index = null;
+  let blockedIndex = null;
   let lastUrl = location.href;
   let lastAliasPairKey = '';
   let applyTimer = null;
@@ -263,11 +264,14 @@
       if (!pair) {
         return;
       }
-      const touchesAllowed =
+      const touchesListed =
         (typeof indexHas === 'function' &&
-          (indexHas(index, pair.handle) || indexHas(index, pair.channelId))) ||
+          (indexHas(index, pair.handle) ||
+            indexHas(index, pair.channelId) ||
+            indexHas(blockedIndex, pair.handle) ||
+            indexHas(blockedIndex, pair.channelId))) ||
         false;
-      if (!touchesAllowed) {
+      if (!touchesListed) {
         return;
       }
       // One message per page + pair: apply() runs on every mutation, and a
@@ -328,6 +332,7 @@
           tokens: pageTokens(route),
           controls,
           index,
+          blockedIndex,
         });
         action = (decision && decision.action) || 'none';
       }
@@ -401,7 +406,7 @@
             });
             const hideDisallowed =
               typeof shouldHideDisallowedItem === 'function' &&
-              shouldHideDisallowedItem({ descriptor, index });
+              shouldHideDisallowedItem({ descriptor, index, blockedIndex });
             if (hideToggle || hideDisallowed) {
               nextHidden.add(element);
             }
@@ -480,10 +485,18 @@
         typeof buildChannelIndex === 'function'
           ? buildChannelIndex(allowedChannels)
           : null;
+      const blockedChannels = Array.isArray(payload.blockedChannels)
+        ? payload.blockedChannels
+        : [];
+      blockedIndex =
+        typeof buildChannelIndex === 'function'
+          ? buildChannelIndex(blockedChannels)
+          : null;
     } else {
       // Never synced: enforce nothing (matches today's `targets = []`).
       controls = null;
       index = null;
+      blockedIndex = null;
     }
     // A fresh payload may have just allowed or disallowed this channel —
     // allow one new alias message per sync cycle.

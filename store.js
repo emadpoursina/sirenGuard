@@ -13,7 +13,9 @@ const {
 } = require('./siren-guard-extension/distraction-rules');
 const {
   defaultAllowedChannels,
+  defaultBlockedChannels,
   normalizeAllowedChannels,
+  normalizeBlockedChannels,
   learnChannelAlias: mergeChannelAlias,
 } = require('./siren-guard-extension/channel-rules');
 const { NOT_PAUSABLE } = require('./pause-behavior');
@@ -123,6 +125,7 @@ const store = new Store({
     flaggedAndroidApps: [],
     distractionControls: defaultDistractionControls(),
     allowedChannels: defaultAllowedChannels(),
+    blockedChannels: defaultBlockedChannels(),
   },
 });
 
@@ -477,24 +480,44 @@ function setAllowedChannels(list) {
   store.set('allowedChannels', normalizeAllowedChannels(list));
 }
 
+// The blocked-channels list, normalized on read (invalids dropped,
+// token-deduplicated across ids and aliases). Missing/corrupt storage reads
+// as an empty list. Blocked entries win over allowed entries at enforcement.
+function getBlockedChannels() {
+  return normalizeBlockedChannels(store.get('blockedChannels'));
+}
+
+// Stores the normalized list — the only write path for blocklist entries.
+function setBlockedChannels(list) {
+  store.set('blockedChannels', normalizeBlockedChannels(list));
+}
+
 // What `GET /sites` serves as its additive `distraction` section.
 function getDistractionRules() {
   return {
     toggles: getDistractionControls(),
     allowedChannels: getAllowedChannels(),
+    blockedChannels: getBlockedChannels(),
   };
 }
 
 // Merges a learned two-token pair — any two distinct forms of the four
-// URL forms (`@handle`, `UC:UC…`, `C:name`, `USER:name`, T052) — into the
-// allowlist per contracts/channel-rules.md §4. Persists only when something
-// changed; invalid or non-allowlisted pairs are no-ops.
+// URL forms (`@handle`, `UC:UC…`, `C:name`, `USER:name`, T052) — into both
+// channel lists per contracts/channel-rules.md §4. Persists only when
+// something changed; invalid or unlisted pairs are no-ops.
 function learnChannelAlias(pair) {
-  const result = mergeChannelAlias(getAllowedChannels(), pair);
-  if (result.changed) {
-    setAllowedChannels(result.entries);
+  const allowed = mergeChannelAlias(getAllowedChannels(), pair);
+  const blocked = mergeChannelAlias(getBlockedChannels(), pair);
+  if (allowed.changed) {
+    setAllowedChannels(allowed.entries);
   }
-  return { ok: true, changed: Boolean(result.changed) };
+  if (blocked.changed) {
+    setBlockedChannels(blocked.entries);
+  }
+  return {
+    ok: true,
+    changed: Boolean(allowed.changed || blocked.changed),
+  };
 }
 
 function getOverrideLog() {
@@ -580,6 +603,7 @@ function getAllSettings() {
     flaggedAndroidApps: getFlaggedAndroidApps(),
     distractionControls: getDistractionControls(),
     allowedChannels: getAllowedChannels(),
+    blockedChannels: getBlockedChannels(),
   };
 }
 
@@ -652,6 +676,9 @@ function updateSettings(partial) {
   }
   if (partial.allowedChannels !== undefined) {
     setAllowedChannels(partial.allowedChannels);
+  }
+  if (partial.blockedChannels !== undefined) {
+    setBlockedChannels(partial.blockedChannels);
   }
 }
 
@@ -759,6 +786,8 @@ module.exports = {
   setDistractionControls,
   getAllowedChannels,
   setAllowedChannels,
+  getBlockedChannels,
+  setBlockedChannels,
   getDistractionRules,
   learnChannelAlias,
   getPausedUntil,

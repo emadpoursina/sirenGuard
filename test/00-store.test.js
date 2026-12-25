@@ -613,12 +613,14 @@ test('distractionControls defaults to the full eight keys, all true', () => {
     expect(controls.instagram[key]).toBe(true);
   }
   expect(store.getAllowedChannels()).toEqual(DEFAULT_ALLOWED);
+  expect(store.getBlockedChannels()).toEqual([]);
 });
 
 test('getAllSettings exposes the distraction keys and a per-site partial updateSettings deep-merges', () => {
   const all = store.getAllSettings();
   expect(all.distractionControls.youtube.hideShorts).toBe(true);
   expect(all.allowedChannels).toEqual(DEFAULT_ALLOWED);
+  expect(all.blockedChannels).toEqual([]);
 
   store.updateSettings({
     distractionControls: { youtube: { hideShorts: false } },
@@ -686,6 +688,41 @@ test('missing or corrupt allowedChannels storage falls back to the seeded defaul
   expect(store.getAllowedChannels()).toEqual(DEFAULT_ALLOWED);
 });
 
+test('blockedChannels defaults to empty and round-trips through normalization', () => {
+  expect(store.getBlockedChannels()).toEqual([]);
+  expect(store.getDistractionRules().blockedChannels).toEqual([]);
+
+  store.updateSettings({
+    blockedChannels: [
+      { id: '@blocked', label: '@Blocked', aliases: [] },
+      'youtube.com/@other',
+      'not a channel',
+    ],
+  });
+  const list = store.getBlockedChannels();
+  expect(list.map((entry) => entry.id)).toEqual(['@blocked', '@other']);
+  expect(store.getAllSettings().blockedChannels).toEqual(list);
+  expect(store.getDistractionRules().blockedChannels).toEqual(list);
+
+  // Missing/corrupt storage reads back as an empty list.
+  lastInstance._data.blockedChannels = undefined;
+  expect(store.getBlockedChannels()).toEqual([]);
+  lastInstance._data.blockedChannels = 'not-an-array';
+  expect(store.getBlockedChannels()).toEqual([]);
+});
+
+test('learnChannelAlias also merges entries on the blocked channels list', () => {
+  store.setBlockedChannels([{ id: '@blocked', label: '@blocked', aliases: [] }]);
+  const result = store.learnChannelAlias({
+    handle: '@blocked',
+    channelId: 'UC:UCblockedchannel012345',
+  });
+  expect(result.changed).toBe(true);
+  const list = store.getBlockedChannels();
+  expect(list.length).toBe(1);
+  expect(list[0].aliases).toEqual(['UC:UCblockedchannel012345']);
+});
+
 test('a stored distraction payload reads back whole (missing keys restored)', () => {
   lastInstance._data.distractionControls = {
     youtube: { hideShorts: false, unknownKey: true },
@@ -706,9 +743,11 @@ test('resetSettings returns all eight toggles on and the default allowlist (FR-0
       instagram: { followingOnly: false },
     },
     allowedChannels: [{ id: '@name', label: '@name', aliases: [] }],
+    blockedChannels: [{ id: '@blocked', label: '@blocked', aliases: [] }],
   });
   expect(store.getDistractionControls().youtube.hideShorts).toBe(false);
   expect(store.getAllowedChannels().length).toBe(1);
+  expect(store.getBlockedChannels().length).toBe(1);
 
   store.resetSettings();
   const controls = store.getDistractionControls();
@@ -719,6 +758,7 @@ test('resetSettings returns all eight toggles on and the default allowlist (FR-0
     expect(controls.instagram[key]).toBe(true);
   }
   expect(store.getAllowedChannels()).toEqual(DEFAULT_ALLOWED);
+  expect(store.getBlockedChannels()).toEqual([]);
 });
 
 test('learnChannelAlias merges a handle/UC pair into one persisted entry', () => {
@@ -839,15 +879,24 @@ test('a mixed toggle state and a non-empty allowlist round-trip exactly (SC-005)
   const list = [
     { id: '@name', label: '@name', aliases: ['UC:UCabcdefghijklmnopqrstuv'] },
   ];
-  store.updateSettings({ distractionControls: mixed, allowedChannels: list });
+  const blocked = [
+    { id: '@blocked', label: '@blocked', aliases: [] },
+  ];
+  store.updateSettings({
+    distractionControls: mixed,
+    allowedChannels: list,
+    blockedChannels: blocked,
+  });
 
   const all = store.getAllSettings();
   expect(all.distractionControls).toEqual(mixed);
   expect(all.allowedChannels).toEqual(list);
+  expect(all.blockedChannels).toEqual(blocked);
   // The sync artifact carries the same state (contracts §2).
   expect(store.getDistractionRules()).toEqual({
     toggles: mixed,
     allowedChannels: list,
+    blockedChannels: blocked,
   });
 
   // Full reset returns every toggle to on and the default allowlist (FR-003).
@@ -860,4 +909,5 @@ test('a mixed toggle state and a non-empty allowlist round-trip exactly (SC-005)
     expect(reset.distractionControls.instagram[key]).toBe(true);
   }
   expect(reset.allowedChannels).toEqual(DEFAULT_ALLOWED);
+  expect(reset.blockedChannels).toEqual([]);
 });

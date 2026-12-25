@@ -37,13 +37,15 @@ let targets = [];
 // Rules for the page-content trigger; null when it is off in the app.
 let contentRules = null;
 let contentRulesKey = 'null';
-// The distraction payload (`{ toggles, allowedChannels }`); null until the
-// first successful fetch. The extension stores nothing durably — this cache
-// re-syncs from `/sites` exactly like `targets` does.
+// The distraction payload (`{ toggles, allowedChannels, blockedChannels }`);
+// null until the first successful fetch. The extension stores nothing
+// durably — this cache re-syncs from `/sites` exactly like `targets` does.
 let distractionRules = null;
 let distractionRulesKey = 'null';
-// Runtime index over the allowed tokens, rebuilt on every payload change.
+// Runtime indexes over the channel tokens, rebuilt on every payload change.
+// The blocklist index wins over the allowlist index at enforcement.
 let distractionIndex = buildChannelIndex([]);
+let distractionBlockedIndex = buildChannelIndex([]);
 let rulesLoaded = false;
 // tabId -> { url, hostname, matched } as last reported by content.js.
 const contentMatches = new Map();
@@ -110,6 +112,9 @@ function applyDistractionRules(raw) {
               ? raw.allowedChannels
               : defaultAllowedChannels()
           ),
+          blockedChannels: normalizeBlockedChannels(
+            Array.isArray(raw.blockedChannels) ? raw.blockedChannels : []
+          ),
         }
       : null;
   const key = JSON.stringify(next);
@@ -119,6 +124,9 @@ function applyDistractionRules(raw) {
   distractionRules = next;
   distractionRulesKey = key;
   distractionIndex = buildChannelIndex(next ? next.allowedChannels : []);
+  distractionBlockedIndex = buildChannelIndex(
+    next ? next.blockedChannels : []
+  );
   notifyTabsRulesChanged();
 }
 
@@ -202,10 +210,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const handle = typeof pair.handle === 'string' ? pair.handle : null;
       const channelId =
         typeof pair.channelId === 'string' ? pair.channelId : null;
-      const touchesAllowed = [handle, channelId].some(
-        (token) => token && indexHas(distractionIndex, token)
+      const touchesListed = [handle, channelId].some(
+        (token) =>
+          token &&
+          (indexHas(distractionIndex, token) ||
+            indexHas(distractionBlockedIndex, token))
       );
-      if (touchesAllowed) {
+      if (touchesListed) {
         postJson('/channel-alias', {
           handle: handle || undefined,
           channelId: channelId || undefined,

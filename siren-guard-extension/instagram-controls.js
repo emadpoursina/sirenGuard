@@ -41,6 +41,7 @@
   let applyTimer = null;
   let observer = null;
   let hiddenElements = new Set();
+  let redirecting = false;
 
   function setHidden(element, hidden) {
     if (hidden) {
@@ -213,7 +214,9 @@
       }
       hiddenElements = nextHidden;
 
-      // Following-only runs last: it owns the switcher entries.
+      // Page-level decisions run last: Following-only owns the switcher
+      // entries, and Hide Explore redirects the explore route to the
+      // following feed home URL.
       const decision =
         typeof decideInstagramPage === 'function'
           ? decideInstagramPage({
@@ -222,6 +225,17 @@
               switcherState: readSwitcherState(),
             })
           : { action: 'none' };
+      if (decision.action === 'redirect-following' && decision.url) {
+        if (!redirecting && location.href !== decision.url) {
+          redirecting = true;
+          try {
+            window.location.replace(decision.url);
+          } catch {
+            redirecting = false;
+          }
+        }
+        return;
+      }
       applyFollowingOnly(decision);
     } catch {
       // Degrades to "nothing hidden" — never a broken page.
