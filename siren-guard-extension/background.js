@@ -37,15 +37,14 @@ let targets = [];
 // Rules for the page-content trigger; null when it is off in the app.
 let contentRules = null;
 let contentRulesKey = 'null';
-// The distraction payload (`{ toggles, allowedChannels, blockedChannels }`);
-// null until the first successful fetch. The extension stores nothing
-// durably — this cache re-syncs from `/sites` exactly like `targets` does.
+// The distraction payload (`{ toggles, blockedChannels }`); null until the
+// first successful fetch. The extension stores nothing durably — this cache
+// re-syncs from `/sites` exactly like `targets` does.
 let distractionRules = null;
 let distractionRulesKey = 'null';
-// Runtime indexes over the channel tokens, rebuilt on every payload change.
-// The blocklist index wins over the allowlist index at enforcement.
+// Runtime index over the blocked channel tokens, rebuilt on every payload
+// change. Every channel is allowed unless it is in this index.
 let distractionIndex = buildChannelIndex([]);
-let distractionBlockedIndex = buildChannelIndex([]);
 let rulesLoaded = false;
 // tabId -> { url, hostname, matched } as last reported by content.js.
 const contentMatches = new Map();
@@ -107,11 +106,6 @@ function applyDistractionRules(raw) {
     raw && typeof raw === 'object'
       ? {
           toggles: normalizeDistractionControls(raw.toggles),
-          allowedChannels: normalizeAllowedChannels(
-            Array.isArray(raw.allowedChannels)
-              ? raw.allowedChannels
-              : defaultAllowedChannels()
-          ),
           blockedChannels: normalizeBlockedChannels(
             Array.isArray(raw.blockedChannels) ? raw.blockedChannels : []
           ),
@@ -123,10 +117,7 @@ function applyDistractionRules(raw) {
   }
   distractionRules = next;
   distractionRulesKey = key;
-  distractionIndex = buildChannelIndex(next ? next.allowedChannels : []);
-  distractionBlockedIndex = buildChannelIndex(
-    next ? next.blockedChannels : []
-  );
+  distractionIndex = buildChannelIndex(next ? next.blockedChannels : []);
   notifyTabsRulesChanged();
 }
 
@@ -203,20 +194,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Gated alias learning (contracts/channel-rules.md §6): the pair —
     // two distinct channel tokens in any of the four URL forms (T052) —
     // only travels to the app when it touches a token on the cached
-    // allowlist — no traffic for ordinary browsing. An unreachable app
+    // blocklist — no traffic for ordinary browsing. An unreachable app
     // makes this POST fail silently, exactly like every other one.
     const pair = message.pair;
     if (pair && typeof pair === 'object') {
       const handle = typeof pair.handle === 'string' ? pair.handle : null;
       const channelId =
         typeof pair.channelId === 'string' ? pair.channelId : null;
-      const touchesListed = [handle, channelId].some(
-        (token) =>
-          token &&
-          (indexHas(distractionIndex, token) ||
-            indexHas(distractionBlockedIndex, token))
+      const touchesBlocked = [handle, channelId].some(
+        (token) => token && indexHas(distractionIndex, token)
       );
-      if (touchesListed) {
+      if (touchesBlocked) {
         postJson('/channel-alias', {
           handle: handle || undefined,
           channelId: channelId || undefined,

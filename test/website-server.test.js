@@ -1,9 +1,5 @@
 import { test, expect, mock, beforeEach, afterEach } from 'bun:test';
 import http from 'http';
-import {
-  defaultAllowedChannels,
-  defaultBlockedChannels,
-} from '../siren-guard-extension/channel-rules.js';
 
 const siteMatchCalls = [];
 const siteLeaveCalls = [];
@@ -32,8 +28,7 @@ const defaultPayload = {
     },
     instagram: { followingOnly: true, hideReelsTab: true, hideExploreTab: true },
   },
-  allowedChannels: defaultAllowedChannels(),
-  blockedChannels: defaultBlockedChannels(),
+  blockedChannels: [],
 };
 
 let distractionRules = JSON.parse(JSON.stringify(defaultPayload));
@@ -227,8 +222,7 @@ test('GET /sites serves the additive distraction section beside unchanged keys',
   expect(res.body.distraction).toEqual(defaultPayload);
   expect(res.body.distraction.toggles.youtube.hideShorts).toBe(true);
   expect(res.body.distraction.toggles.instagram.followingOnly).toBe(true);
-  expect(res.body.distraction.allowedChannels).toEqual(defaultAllowedChannels());
-  expect(res.body.distraction.blockedChannels).toEqual(defaultBlockedChannels());
+  expect(res.body.distraction.blockedChannels).toEqual([]);
 });
 
 test('GET /sites distraction is always present, never null', async () => {
@@ -258,18 +252,14 @@ test('GET /sites passes the store distraction payload through unchanged', async 
         hideExploreTab: true,
       },
     },
-    allowedChannels: [
-      { id: '@name', label: '@Name', aliases: ['UC:UCabcdefghijklmnopqrstuv'] },
-    ],
     blockedChannels: [
-      { id: '@blocked', label: '@Blocked', aliases: [] },
+      { id: '@name', label: '@Name', aliases: ['UC:UCabcdefghijklmnopqrstuv'] },
     ],
   };
   const res = await request('GET', '/sites');
   expect(res.body.distraction).toEqual(distractionRules);
-  // The lists ride the same loopback poll as targets/content.
-  expect(res.body.distraction.allowedChannels[0].id).toBe('@name');
-  expect(res.body.distraction.blockedChannels[0].id).toBe('@blocked');
+  // The list rides the same loopback poll as targets/content.
+  expect(res.body.distraction.blockedChannels[0].id).toBe('@name');
 });
 
 test('POST /channel-alias forwards the pair to the store merge and replies ok', async () => {

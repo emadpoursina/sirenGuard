@@ -1,4 +1,4 @@
-// Channel identity for the YouTube allowlist: entry parsing, page-link
+// Channel identity for the YouTube blocklist: entry parsing, page-link
 // tokenization, token dedup, alias learning and the runtime index.
 //
 // Shared by the extension (background + content scripts) and the desktop app
@@ -7,17 +7,8 @@
 // `module.exports` when required, globals when script-loaded.
 //
 // Validity is judged by FORM only: no existence check, no network, no I/O.
-// A well-formed handle nobody owns is accepted as an allowlist entry.
-//
-// Every channel is disallowed unless it is on this list. The seeded defaults
-// are the operator's starting allowlist; labels keep the casing they were
-// entered with while ids are the canonical lowercased tokens.
-
-const DEFAULT_ALLOWED_CHANNEL_INPUTS = [
-  '@Fireship',
-  '@JadiMirmirani',
-  '@NetworkChuck',
-];
+// A well-formed handle nobody owns is accepted, hides nothing and is
+// removable like any other entry.
 
 const HANDLE_PATH_RE = /^@([A-Za-z0-9._-]{1,60})$/;
 const HANDLE_TOKEN_RE = /^@[A-Za-z0-9._-]{1,60}$/;
@@ -195,14 +186,8 @@ function addAlias(entry, token) {
   return true;
 }
 
-// The seeded allowlist: fresh normalized entries for the operator's starting
-// channels. Everything not on this list is disallowed by default.
-function defaultAllowedChannels() {
-  return normalizeAllowedChannels(DEFAULT_ALLOWED_CHANNEL_INPUTS);
-}
-
-// The seeded blocklist: empty. Channels added here are blocked even when
-// they also appear on the allowlist (blocklist takes precedence).
+// The seeded blocklist: empty. Every channel is allowed by default; only
+// channels added here are blocked.
 function defaultBlockedChannels() {
   return [];
 }
@@ -211,7 +196,7 @@ function defaultBlockedChannels() {
 // deduplicates by token across `id`s AND `aliases`, keeps the earliest
 // entry's label and unions aliases on collision. Output is always a plain
 // array of `{ id, label, aliases }` with unique tokens.
-function normalizeAllowedChannels(raw) {
+function normalizeBlockedChannels(raw) {
   if (!Array.isArray(raw)) {
     return [];
   }
@@ -252,12 +237,6 @@ function normalizeAllowedChannels(raw) {
   }));
 }
 
-// The blocklist uses the exact same entry / dedup rules as the allowlist;
-// aliases are merged the same way so one channel stays one entry.
-function normalizeBlockedChannels(raw) {
-  return normalizeAllowedChannels(raw);
-}
-
 // Pure merge used by the store (which persists the result). `pair` carries
 // TWO distinct valid channel tokens in ANY forms — `@handle`, `UC:UC…`,
 // `C:name`, `USER:name` — so a `/c/name` ↔ `@handle`, `/user/name` ↔
@@ -266,7 +245,7 @@ function normalizeBlockedChannels(raw) {
 // four URL forms). The historic `{ handle, channelId }` key names are the
 // wire format (content → background → POST /channel-alias → store) and each
 // slot now holds any valid token; a pair with fewer than two valid distinct
-// tokens, or with no allowlist match, is a no-op.
+// tokens, or with no blocked match, is a no-op.
 function learnChannelAlias(entries, pair) {
   const list = Array.isArray(entries) ? entries : [];
   const first = canonicalToken(pair && pair.handle);
@@ -295,7 +274,7 @@ function learnChannelAlias(entries, pair) {
     return { entries: list, changed: false };
   }
   if (firstIndex !== -1 && secondIndex !== -1) {
-    // Two allowlist entries connected by this pair collapse into one.
+    // Two blocked entries connected by this pair collapse into one.
     const survivorIndex = Math.min(firstIndex, secondIndex);
     const otherIndex = Math.max(firstIndex, secondIndex);
     const survivor = next[survivorIndex];
@@ -308,8 +287,7 @@ function learnChannelAlias(entries, pair) {
     return { entries: next, changed: true };
   }
 
-  // Exactly one token is on the allowlist: record the other form on that
-  // entry so both forms match.
+  // Exactly one token is blocked: record the other form on that entry.
   const index = firstIndex !== -1 ? firstIndex : secondIndex;
   const entry = next[index];
   const otherToken = firstIndex !== -1 ? second : first;
@@ -396,9 +374,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseChannelEntry,
     tokensFromHref,
     canonicalToken,
-    defaultAllowedChannels,
     defaultBlockedChannels,
-    normalizeAllowedChannels,
     normalizeBlockedChannels,
     learnChannelAlias,
     buildChannelIndex,

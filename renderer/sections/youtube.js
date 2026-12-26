@@ -1,8 +1,7 @@
-// Settings → YouTube: the five independent Hide toggles plus the Allowed
-// channels list (every other channel is disallowed by default) and the
-// Blocked channels list (explicit blocks that win over the allowlist).
-// Plain settings — no friction flow, no pause interaction (spec
-// assumption). Reads and writes through the existing
+// Settings → YouTube: the five independent Hide toggles plus the Blocked
+// channels list (every other channel is allowed by default; listed channels
+// are blocked everywhere). Plain settings — no friction flow, no pause
+// interaction (spec assumption). Reads and writes through the existing
 // `window.dashboard.updateSettings` partial and re-renders from
 // `settings:changed` via `registerSection`.
 function initYouTubeSection() {
@@ -52,25 +51,6 @@ function initYouTubeSection() {
       </div>
     </div>`
     ).join('')}
-    <div class="flagged" id="allowed-channels-block">
-      <div class="flagged-head">
-        <span class="field-label">Allowed channels</span>
-        <span id="allowed-channels-count" class="muted">0</span>
-      </div>
-      <ul id="allowed-channels-list" class="flagged-list"></ul>
-      <div class="add-row">
-        <input id="allowed-channel-input" type="text" placeholder="@handle or youtube.com/channel/UC…" />
-        <button id="allowed-channel-add" type="button">Add</button>
-      </div>
-      <p class="muted" id="allowed-channel-feedback"></p>
-      <p class="muted">
-        Every other YouTube channel is blocked by default. Enter a handle
-        (<code>@name</code>) or a channel URL (<code>/@name</code>,
-        <code>/channel/UC…</code>, <code>/c/name</code>,
-        <code>/user/name</code>). Enforcement happens in the browser
-        extension; changes reach an open browser within about a minute.
-      </p>
-    </div>
     <div class="flagged" id="blocked-channels-block">
       <div class="flagged-head">
         <span class="field-label">Blocked channels</span>
@@ -83,8 +63,13 @@ function initYouTubeSection() {
       </div>
       <p class="muted" id="blocked-channel-feedback"></p>
       <p class="muted">
-        Channels on this block list are blocked even if they are also on the
-        allowed list. Enter a handle or channel URL to block it everywhere.
+        Every YouTube channel is allowed by default. Channels on this block
+        list are blocked everywhere: their videos, Shorts and channel pages
+        are hidden or blocked even with the toggles above off. Enter a handle
+        (<code>@name</code>) or a channel URL (<code>/@name</code>,
+        <code>/channel/UC…</code>, <code>/c/name</code>,
+        <code>/user/name</code>). Enforcement happens in the browser
+        extension; changes reach an open browser within about a minute.
       </p>
     </div>
   `;
@@ -95,18 +80,12 @@ function initYouTubeSection() {
       `yt-toggle-${toggle.key}`
     );
   }
-  const list = document.getElementById('allowed-channels-list');
-  const count = document.getElementById('allowed-channels-count');
-  const input = document.getElementById('allowed-channel-input');
-  const addButton = document.getElementById('allowed-channel-add');
-  const feedback = document.getElementById('allowed-channel-feedback');
   const blockedList = document.getElementById('blocked-channels-list');
   const blockedCount = document.getElementById('blocked-channels-count');
   const blockedInput = document.getElementById('blocked-channel-input');
   const blockedAddButton = document.getElementById('blocked-channel-add');
   const blockedFeedback = document.getElementById('blocked-channel-feedback');
 
-  let allowedChannels = [];
   let blockedChannels = [];
   let syncing = false;
 
@@ -121,20 +100,9 @@ function initYouTubeSection() {
     return candidateAliases.includes(entry.id);
   }
 
-  function removeMatchingChannel(channelList, entry) {
-    const index = channelList.findIndex((channel) =>
-      channelMatches(channel, entry)
-    );
-    if (index !== -1) {
-      channelList.splice(index, 1);
-      return true;
-    }
-    return false;
-  }
-
-  function renderChannelList(listElement, countElement, channels, onRemove) {
-    listElement.innerHTML = '';
-    channels.forEach((entry, index) => {
+  function renderBlockedChannels() {
+    blockedList.innerHTML = '';
+    blockedChannels.forEach((entry, index) => {
       const li = document.createElement('li');
 
       const label = document.createElement('div');
@@ -158,77 +126,24 @@ function initYouTubeSection() {
       removeButton.type = 'button';
       removeButton.textContent = 'Remove';
       removeButton.addEventListener('click', async () => {
-        await onRemove(index);
-      });
-      li.appendChild(removeButton);
-
-      listElement.appendChild(li);
-    });
-    countElement.textContent = String(channels.length);
-  }
-
-  function renderAllowedChannels() {
-    renderChannelList(list, count, allowedChannels, async (index) => {
-      allowedChannels.splice(index, 1);
-      renderAllowedChannels();
-      await persistAllowedChannels();
-    });
-  }
-
-  function renderBlockedChannels() {
-    renderChannelList(
-      blockedList,
-      blockedCount,
-      blockedChannels,
-      async (index) => {
         blockedChannels.splice(index, 1);
         renderBlockedChannels();
         await persistBlockedChannels();
-      }
-    );
-  }
+      });
+      li.appendChild(removeButton);
 
-  async function persistAllowedChannels() {
-    await window.dashboard.updateSettings({ allowedChannels });
+      blockedList.appendChild(li);
+    });
+    blockedCount.textContent = String(blockedChannels.length);
   }
 
   async function persistBlockedChannels() {
     await window.dashboard.updateSettings({ blockedChannels });
   }
 
-  async function addAllowedChannel() {
-    const value = input.value;
-    // One source of truth: the same channel-rules.js the extension ships.
-    const entry =
-      typeof parseChannelEntry === 'function'
-        ? parseChannelEntry(value)
-        : null;
-    if (!entry) {
-      feedback.textContent =
-        'Not a valid channel — enter a handle like @name or a youtube.com channel URL.';
-      return;
-    }
-    if (allowedChannels.some((channel) => channelMatches(channel, entry))) {
-      feedback.textContent = `${entry.label} is already allowed.`;
-      input.value = '';
-      return;
-    }
-    feedback.textContent = '';
-    input.value = '';
-    allowedChannels.push(entry);
-    renderAllowedChannels();
-    const movedFromBlocked = removeMatchingChannel(blockedChannels, entry);
-    if (movedFromBlocked) {
-      renderBlockedChannels();
-    }
-    await persistAllowedChannels();
-    if (movedFromBlocked) {
-      await persistBlockedChannels();
-    }
-  }
-
   async function addBlockedChannel() {
     const value = blockedInput.value;
+    // One source of truth: the same channel-rules.js the extension ships.
     const entry =
       typeof parseChannelEntry === 'function'
         ? parseChannelEntry(value)
@@ -247,14 +162,7 @@ function initYouTubeSection() {
     blockedInput.value = '';
     blockedChannels.push(entry);
     renderBlockedChannels();
-    const movedFromAllowed = removeMatchingChannel(allowedChannels, entry);
-    if (movedFromAllowed) {
-      renderAllowedChannels();
-    }
     await persistBlockedChannels();
-    if (movedFromAllowed) {
-      await persistAllowedChannels();
-    }
   }
 
   function syncFromSettings(settings) {
@@ -274,12 +182,6 @@ function initYouTubeSection() {
         checkbox.checked = youtube[toggle.key] !== false;
       }
     }
-    allowedChannels = Array.isArray(settings?.allowedChannels)
-      ? settings.allowedChannels.map((entry) => ({ ...entry }))
-      : typeof defaultAllowedChannels === 'function'
-        ? defaultAllowedChannels()
-        : [];
-    renderAllowedChannels();
     blockedChannels = Array.isArray(settings?.blockedChannels)
       ? settings.blockedChannels.map((entry) => ({ ...entry }))
       : typeof defaultBlockedChannels === 'function'
@@ -300,15 +202,6 @@ function initYouTubeSection() {
     });
   }
 
-  addButton.addEventListener('click', () => {
-    addAllowedChannel();
-  });
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      addAllowedChannel();
-    }
-  });
   blockedAddButton.addEventListener('click', () => {
     addBlockedChannel();
   });

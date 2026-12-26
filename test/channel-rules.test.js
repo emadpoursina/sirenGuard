@@ -2,9 +2,7 @@ import { test, expect } from 'bun:test';
 import {
   parseChannelEntry,
   tokensFromHref,
-  defaultAllowedChannels,
   defaultBlockedChannels,
-  normalizeAllowedChannels,
   normalizeBlockedChannels,
   learnChannelAlias,
   buildChannelIndex,
@@ -167,21 +165,15 @@ test('§2: non-channel hrefs yield null', () => {
   expect(tokensFromHref('https://www.youtube.com')).toBeNull();
 });
 
-test('defaultAllowedChannels seeds the three starter channels with canonical ids', () => {
-  const defaults = defaultAllowedChannels();
-  expect(defaults).toEqual([
-    { id: '@fireship', label: '@Fireship', aliases: [] },
-    { id: '@jadimirmirani', label: '@JadiMirmirani', aliases: [] },
-    { id: '@networkchuck', label: '@NetworkChuck', aliases: [] },
-  ]);
-  // Fresh copies every call — callers can mutate their list safely.
-  const again = defaultAllowedChannels();
-  again[0].label = 'changed';
-  expect(defaultAllowedChannels()[0].label).toBe('@Fireship');
+test('defaultBlockedChannels is empty and fresh every call', () => {
+  expect(defaultBlockedChannels()).toEqual([]);
+  const first = defaultBlockedChannels();
+  first.push({ id: '@x', label: '@x', aliases: [] });
+  expect(defaultBlockedChannels()).toEqual([]);
 });
 
-test('§3: normalizeAllowedChannels validates, drops invalids and dedups by token', () => {
-  const result = normalizeAllowedChannels([
+test('§3: normalizeBlockedChannels validates, drops invalids and dedups by token', () => {
+  const result = normalizeBlockedChannels([
     entry('@name', 'First label'),
     entry('@Name', 'Second label'),
     'youtube.com/@name',
@@ -205,7 +197,7 @@ test('§3: normalizeAllowedChannels validates, drops invalids and dedups by toke
 });
 
 test('§3: dedup also runs across aliases, unioning them', () => {
-  const result = normalizeAllowedChannels([
+  const result = normalizeBlockedChannels([
     entry('@name', 'handle entry'),
     entry(UC_TOKEN, 'channel entry', ['@name']),
   ]);
@@ -216,13 +208,13 @@ test('§3: dedup also runs across aliases, unioning them', () => {
 });
 
 test('§3: non-array input reads back as an empty list', () => {
-  expect(normalizeAllowedChannels(null)).toEqual([]);
-  expect(normalizeAllowedChannels(undefined)).toEqual([]);
-  expect(normalizeAllowedChannels('@name')).toEqual([]);
-  expect(normalizeAllowedChannels({ id: '@name' })).toEqual([]);
+  expect(normalizeBlockedChannels(null)).toEqual([]);
+  expect(normalizeBlockedChannels(undefined)).toEqual([]);
+  expect(normalizeBlockedChannels('@name')).toEqual([]);
+  expect(normalizeBlockedChannels({ id: '@name' })).toEqual([]);
 });
 
-test('§4: two allowlist entries connected by a pair merge into ONE entry', () => {
+test('§4: two blocked entries connected by a pair merge into ONE entry', () => {
   const entries = [
     entry('@name', 'First label'),
     entry(UC_TOKEN, 'Second label', ['@otheralias']),
@@ -243,7 +235,7 @@ test('§4: two allowlist entries connected by a pair merge into ONE entry', () =
   expect(entries.length).toBe(2);
 });
 
-test('§4: a one-sided match records the other token on the allowlisted entry', () => {
+test('§4: a one-sided match records the other token on the blocked entry', () => {
   const result = learnChannelAlias([entry('@name', '@name')], {
     handle: '@name',
     channelId: UC_TOKEN,
@@ -253,7 +245,7 @@ test('§4: a one-sided match records the other token on the allowlisted entry', 
   expect(result.entries[0].id).toBe('@name');
   expect(result.entries[0].aliases).toEqual([UC_TOKEN]);
 
-  // ...and the other way round: only the channel-id form is allowed.
+  // ...and the other way round: only the channel-id form is blocked.
   const reverse = learnChannelAlias([entry(UC_TOKEN, UC_TOKEN)], {
     handle: '@name',
     channelId: UC_TOKEN,
@@ -262,7 +254,7 @@ test('§4: a one-sided match records the other token on the allowlisted entry', 
   expect(reverse.entries[0].aliases).toEqual(['@name']);
 });
 
-test('§4: neither token allowlisted is a no-op — unlisted aliases are never stored', () => {
+test('§4: neither token blocked is a no-op — unblocked aliases are never stored', () => {
   const entries = [entry('@name', '@name')];
   const result = learnChannelAlias(entries, {
     handle: '@other',
@@ -326,7 +318,7 @@ test('T052 §4: any two distinct valid tokens merge — the four URL forms', () 
   expect(user.entries.length).toBe(1);
   expect(user.entries[0].aliases).toContain(UC_TOKEN);
 
-  // `/c/name` ↔ `/user/name` — two allowlist entries collapse into one.
+  // `/c/name` ↔ `/user/name` — two blocked entries collapse into one.
   const customUser = learnChannelAlias(
     [entry('C:one', 'C:one'), entry('USER:two', 'USER:two')],
     { handle: 'C:one', channelId: 'USER:two' }
@@ -452,18 +444,4 @@ test('T052 §6: extractAliasPair pairs any two distinct forms', () => {
   expect(
     extractAliasPair({ url: '/@name', canonicalHref: '/@other' })
   ).toEqual({ handle: '@name', channelId: '@other' });
-});
-
-test('defaultBlockedChannels is empty and normalizeBlockedChannels mirrors allowlist normalization', () => {
-  expect(defaultBlockedChannels()).toEqual([]);
-  const list = normalizeBlockedChannels([
-    '@blocked',
-    'youtube.com/@Blocked',
-    'not a channel',
-    { id: 'C:legacy', label: 'legacy', aliases: [] },
-  ]);
-  expect(list).toEqual([
-    { id: '@blocked', label: '@blocked', aliases: [] },
-    { id: 'C:legacy', label: 'legacy', aliases: [] },
-  ]);
 });

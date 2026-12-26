@@ -7,10 +7,7 @@ const {
   learnChannelAlias,
 } = require('./store');
 const { defaultDistractionControls } = require('./siren-guard-extension/distraction-rules');
-const {
-  defaultAllowedChannels,
-  defaultBlockedChannels,
-} = require('./siren-guard-extension/channel-rules');
+const { defaultBlockedChannels } = require('./siren-guard-extension/channel-rules');
 const websiteDetectionTrigger = require('./website-detection-trigger');
 
 const LOOPBACK = '127.0.0.1';
@@ -148,7 +145,6 @@ async function handleRequest(req, res) {
       if (!distraction || typeof distraction !== 'object') {
         distraction = {
           toggles: defaultDistractionControls(),
-          allowedChannels: defaultAllowedChannels(),
           blockedChannels: defaultBlockedChannels(),
         };
       }
