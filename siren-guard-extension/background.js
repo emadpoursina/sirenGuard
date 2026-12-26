@@ -488,14 +488,49 @@ chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
   }
 });
 
+// Early Explore redirect (Instagram blockers): while Hide Explore tab is on,
+// send `/explore…` navigations to the following feed as soon as the
+// navigation commits, without waiting for the content script at
+// document_idle. The content module keeps the same redirect for SPA route
+// changes after load.
+function maybeRedirectInstagramExplore(details) {
+  try {
+    const rules = distractionRules;
+    const instagram =
+      rules && rules.toggles && rules.toggles.instagram
+        ? rules.toggles.instagram
+        : null;
+    if (!instagram || instagram.hideExploreTab !== true) {
+      return;
+    }
+    if (typeof details.tabId !== 'number' || details.tabId < 0) {
+      return;
+    }
+    const url = new URL(details.url);
+    if (!isInstagramHostname(url.hostname)) {
+      return;
+    }
+    if (classifyInstagramRoute(url.pathname) !== 'explore') {
+      return;
+    }
+    chrome.tabs.update(details.tabId, {
+      url: INSTAGRAM_EXPLORE_REDIRECT_URL,
+    });
+  } catch {
+    // A malformed URL or unavailable tab simply keeps normal navigation.
+  }
+}
+
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId === 0) {
+    maybeRedirectInstagramExplore(details);
     evaluateActiveTab();
   }
 });
 
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
   if (details.frameId === 0) {
+    maybeRedirectInstagramExplore(details);
     evaluateActiveTab();
   }
 });
